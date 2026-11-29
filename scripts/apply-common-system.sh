@@ -7,7 +7,8 @@
 #   3. 双公钥：openwrt-snapshots.pem + immortalwrt-25.12.pem
 #   4. 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT + USTC OpenWrt snapshots
 #   5. LuCI 首页：CPU / PON 温度、CPU 使用率（负载估算）、CPU 频率
-#   6. 编译架构：aarch64_cortex-a53（与上游 CPU_TYPE=cortex-a53 一致）
+#   6. LAN 固定 192.168.2.1/24 + 首启显式启用 dnsmasq DHCPv4
+#   7. 编译架构：aarch64_cortex-a53（与上游 CPU_TYPE=cortex-a53 一致）
 #
 # 用法：bash scripts/apply-common-system.sh <源码根目录>
 set -euo pipefail
@@ -89,5 +90,14 @@ chmod 0755 "$ROOT/files/usr/share/rpcd/ucode/luci.rtl9617c-system"
 grep -q "_('温度')" "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js"
 grep -q "_('CPU 使用率')" "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js"
 echo "  OK   LuCI 首页：温度 + CPU 使用率 + CPU 频率（共 3 项）"
+
+# ---- 6. LAN 管理地址 + DHCPv4（首启 uci-defaults，三板一致）----
+mkdir -p "$ROOT/files/etc/uci-defaults"
+cp -f "$HERE/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
+      "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
+chmod 0755 "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
+grep -q "192.168.2.1/24" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
+grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
+echo "  OK   LAN=192.168.2.1/24 + DHCPv4 server（首启 uci-defaults）"
 
 echo "COMMON_BASELINE_OK=True"
