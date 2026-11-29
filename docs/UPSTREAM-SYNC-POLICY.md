@@ -33,11 +33,13 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 - 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT ×5 + USTC OpenWrt snapshots ×5，
   架构统一 `aarch64_cortex-a53`（与上游 `CPU_TYPE=cortex-a53` 一致）
 - LuCI 首页：CPU/PON 温度、CPU 使用率（1 分钟负载 / 4 核估算）、CPU 频率
-- 首启 `uci-defaults/98-pt15xx-dhcpv4` 显式启用 dnsmasq `dhcpv4='server'`
-  （上游默认不设该项会导致 67 端口不监听）；LAN 地址仍由板级资产决定
-- PT1500-H10 的 LAN 固定 `192.168.2.1/24`（2026-11-29 用户指定），由
-  `boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default` 迁移；
-  R10 / H10-CU 保持各自原有地址
+- **三机型默认 LAN 统一 `192.168.2.1/24`**（2026-11-29 用户指定，避免与运营商
+  自带光猫的 `192.168.1.1` 冲突）：编译期由 `apply-common-system.sh` 改
+  `config_generate` 的出厂默认 IP；已刷机/保留配置升级的用户由首启
+  `uci-defaults/98-pt15xx-lan-dhcp` 把历史的 `192.168.1.1` / `192.168.18.1`
+  迁移过来（H10 另有 `95-pt1500-h10-wan-default` 双重兜底）
+- 首启 `uci-defaults/98-pt15xx-lan-dhcp` 显式启用 dnsmasq `dhcpv4='server'`
+  （上游默认不设该项会导致 67 端口不监听）
 - 软件选择：三份 `Config.txt` 公共段完全一致；默认 QoS v2 + `tc-tiny`，
   QoS v1 因 `CONFLICTS` 必须关闭
 
