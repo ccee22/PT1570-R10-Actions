@@ -18,11 +18,10 @@
 #       在 90/91 之后覆盖。refactor 的 90-pon-wan 默认 EPON VLAN 3961；
 #       PT1500 实机（XGPON/1101 线路）需要 1101 + PON FE，由该脚本覆盖。
 #
-# 三机型统一默认 LAN IP = 192.168.1.1（2026-11-15 用户要求）。
-#    PT1570-R10 / PT1570-H10-CU / PT1500-H10 全部改成 192.168.1.1/24。
-#    注意：三台同时接在同一台 PC 的同一网段时会撞 IP，调试时只接一台，
-#    或按 MAC 绑定网卡区分；首启脚本 95-pt1500-h10-wan-default 会把
-#    旧值（192.168.2.1 / 192.168.18.1）迁移到 192.168.1.1/24 并补 /24 掩码，
+# PT1500-H10 默认 LAN IP = 192.168.2.1/24（2026-11-29 用户指定）。
+#    PT1570-R10 / PT1570-H10-CU 保持各自原有 LAN 地址，不受此处影响。
+#    首启脚本 95-pt1500-h10-wan-default 会把历史值（192.168.1.1 /
+#    192.168.18.1 / 无掩码的 192.168.2.1）迁移到 192.168.2.1/24 并补 /24 掩码，
 #    避免 sysupgrade 保留旧配置后 netifd 按 /32 配址、dnsmasq 不发 DHCPv4。
 
 set -euo pipefail
@@ -41,7 +40,7 @@ fi
 PROFILE="youhua_pt1500_h10_2p5g"
 MODEL="PT1500-H10"
 
-WRT_IP="${WRT_IP:-192.168.1.1}"
+WRT_IP="${WRT_IP:-192.168.2.1}"
 WRT_NAME="${WRT_NAME:-$MODEL}"
 WRT_TZ="${WRT_TZ:-<+08>-8}"
 WRT_ZONENAME="${WRT_ZONENAME:-Asia/Shanghai}"

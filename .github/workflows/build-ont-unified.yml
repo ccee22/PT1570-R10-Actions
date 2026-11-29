@@ -666,23 +666,25 @@ jobs:
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default"; do
             [ -f "$f" ] || { echo "ERROR: 缺资产 $f" >&2; exit 1; }
           done
-          echo "  OK   H10 资产齐全"
+          grep -q "network.lan.ipaddr='192.168.2.1/24'" \
+            "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default" \
+            || { echo "ERROR: H10 LAN 不是 192.168.2.1/24" >&2; exit 1; }
+          echo "  OK   H10 资产齐全（LAN=192.168.2.1/24）"
           echo "=== 1b. 三机型统一基线资产 ==="
           for f in "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
                    "$GITHUB_WORKSPACE/scripts/apk-keys/openwrt-snapshots.pem" \
                    "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
                    "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
                    "$GITHUB_WORKSPACE/scripts/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system" \
-                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"; do
+                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-dhcpv4"; do
             [ -f "$f" ] || { echo "ERROR: 缺统一基线资产 $f" >&2; exit 1; }
           done
           grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "CPU 使用率" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js"
-          grep -q "192.168.2.1/24" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN+DHCPv4）"
+          grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-dhcpv4"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/DHCPv4）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
@@ -1565,13 +1567,11 @@ jobs:
             || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
           grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
-          [ -s "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" ] \
-            || { echo "ERROR: 镜像缺 LAN/DHCPv4 首启脚本" >&2; exit 1; }
-          grep -q "192.168.2.1/24" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
-            || { echo "ERROR: LAN 地址不是 192.168.2.1/24" >&2; exit 1; }
-          grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
+          [ -s "$ROOT/etc/uci-defaults/98-pt15xx-dhcpv4" ] \
+            || { echo "ERROR: 镜像缺 DHCPv4 首启脚本" >&2; exit 1; }
+          grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/etc/uci-defaults/98-pt15xx-dhcpv4" \
             || { echo "ERROR: 镜像未启用 DHCPv4 server" >&2; exit 1; }
-          echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + 首页温度/CPU + LAN/DHCPv4"
+          echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + 首页温度/CPU + DHCPv4"
 
           strings "$ITB" | grep -qE 'rtw(8192xb|8852c)(_ap)?_fw.bin' \
             || echo "::warning::no rtw89 firmware string found in ITB"

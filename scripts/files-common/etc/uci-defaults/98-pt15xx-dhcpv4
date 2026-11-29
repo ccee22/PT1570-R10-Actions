@@ -1,0 +1,19 @@
+#!/bin/sh
+# PT15xx 三机型首启统一：显式启用 dnsmasq DHCPv4。
+# 上游 /etc/config/dhcp 的 dhcp.lan 没有 dhcpv4 选项，而新版 dnsmasq 初始化
+# 脚本把它当 disabled，导致 UDP/67 不监听、LAN 客户端只能拿到 169.254.x.x。
+# LAN 地址仍由各板级资产决定（H10 为 192.168.2.1/24）。
+# 本脚本只在首次启动时执行一次。
+
+[ -f /etc/config/dhcp ] || exit 0
+uci -q get dhcp.lan >/dev/null 2>&1 || exit 0
+
+uci set dhcp.lan.dhcpv4='server'
+uci set dhcp.lan.dynamicdhcp='1'
+uci set dhcp.lan.force='1'
+uci set dhcp.lan.start='100'
+uci set dhcp.lan.limit='150'
+uci set dhcp.lan.leasetime='12h'
+uci commit dhcp
+
+exit 0
