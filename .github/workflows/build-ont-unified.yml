@@ -545,14 +545,14 @@ jobs:
           fi
           echo "  OK   2.5G 架构：HisGMII + SerDes PHY + 2500base-x + $NI_MARK 齐全"
 
-          # 三机型统一默认 LAN 192.168.1.1/24
-          grep -qF 'WRT_IP="${WRT_IP:-192.168.1.1}"' \
+          # PT1500-H10 默认 LAN 192.168.2.1/24（R10/H10-CU 保持各自原地址）
+          grep -qF 'WRT_IP="${WRT_IP:-192.168.2.1}"' \
             "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/configure.sh" \
-            || { echo "ERROR: boards/pt1500-h10/scripts/configure.sh 默认 IP 不是 192.168.1.1" >&2; exit 1; }
-          grep -qF "uci -q set network.lan.ipaddr='192.168.1.1/24'" \
+            || { echo "ERROR: boards/pt1500-h10/scripts/configure.sh 默认 IP 不是 192.168.2.1" >&2; exit 1; }
+          grep -qF "uci -q set network.lan.ipaddr='192.168.2.1/24'" \
             "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default" \
-            || { echo "ERROR: 首启脚本未统一 LAN 到 192.168.1.1/24" >&2; exit 1; }
-          echo "  OK   LAN 192.168.1.1/24（三机型统一）"
+            || { echo "ERROR: H10 首启脚本未把 LAN 设为 192.168.2.1/24" >&2; exit 1; }
+          echo "  OK   H10 LAN 192.168.2.1/24（仅 H10；R10/H10-CU 不变）"
 
           # refactor 首启脚本在 package/rtl9617c 下（rtl9617c-* 命名），
           # 且绝不能混入 R10 的 99-pt1570-fit / 95-pt1570-wan-default。
@@ -1115,7 +1115,7 @@ jobs:
             echo "factory_base_mac=fc:34:e2:69:1b:7a"
             echo "factory_pon_sn=YHTCE2691B7A"
             echo "arch=aarch64_cortex-a53 (refactor CPU_TYPE=cortex-a53)"
-            echo "lan_ip=192.168.1.1/24 (三机型统一；首启脚本迁移旧 192.168.2.1)"
+            echo "lan_ip=192.168.2.1/24 (PT1500-H10 用户指定；首启脚本迁移旧 192.168.1.1/18.1；R10/H10-CU 不变)"
             echo "default_wan=pon0.1101 pppoe (95 脚本负责: VLAN 1101 + mtu1500 + PON FE on)"
             echo "wifi=none (2.5G variant)"
             echo "2p5g=Taurus DTS realtek,hisgmii + serdes-option-mode + phy-mode=2500base-x + phys=&serdes；驱动 realtek_hisgmii.c + phy-taurus-serdes.c/phy-taurus-lane.c + patch 700-730 (防回退断言，串回 base 会编译失败)"
@@ -1212,7 +1212,7 @@ jobs:
                64 KiB 产物是新版 U-Boot 布局，刷进去会被恢复页拒绝。
             ⚠️ factory 卷已实机写入并读回逐字节校验通过，刷机时无需再动 factory。
             ⚠️ 本固件 bootargs 不含 root=，挂根由内核 MTD_ROOTFS_ROOT_DEV + fitblk 驱动自设 ROOT_DEV 完成。
-            ⚠️ 默认 LAN 192.168.1.1（三机型统一，旧 192.168.2.1 自动迁移）；默认 WAN = pon0.1101（XGPON VLAN 1101）PPPoE，
+            ⚠️ 默认 LAN 192.168.2.1（仅 PT1500-H10；旧 192.168.1.1/18.1 自动迁移；R10/H10-CU 地址不变）；默认 WAN = pon0.1101（XGPON VLAN 1101）PPPoE，
                PON 转发引擎默认打开（pon.pon.offload=1 + flow_offloading_hw=1），
                底层 VLAN 口 MTU 1500。宽带账号需自行填写。
 
