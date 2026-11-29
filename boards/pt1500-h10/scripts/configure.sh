@@ -66,18 +66,12 @@ sed -i "s|set system\.@system\[-1\]\.hostname='[^']*'|set system.@system[-1].hos
 echo "customize-h10: IP=$WRT_IP hostname=$WRT_NAME"
 
 # ---- 2. 时区 + 国内 NTP ----
+# 2026-11-29 起由 scripts/apply-common-system.sh 统一注入 Asia/Shanghai 与
+# cn.ntp.org.cn / ntp.fudan.edu.cn（在 configure.sh 之后调用，覆盖这里的旧值）。
+# 保留这些 sed 作为脚本单独运行时的兜底。
 sed -i "s|timezone='[^']*'|timezone='$WRT_TZ'|" "$CFG"
 sed -i "s|zonename='[^']*'|zonename='$WRT_ZONENAME'|" "$CFG"
-echo "customize-h10: timezone=$WRT_TZ zonename=$WRT_ZONENAME"
-
-if [ "$WRT_NTP" = "1" ]; then
-  sed -i \
-    -e "s|time\.apple\.com|ntp.aliyun.com|g" \
-    -e "s|time1\.google\.com|time1.cloud.tencent.com|g" \
-    -e "s|time\.cloudflare\.com|ntp.ntsc.ac.cn|g" \
-    -e "s|pool\.ntp\.org|cn.pool.ntp.org|g" "$CFG"
-  echo "customize-h10: NTP -> 国内源"
-fi
+echo "customize-h10: timezone=$WRT_TZ zonename=$WRT_ZONENAME (统一基线随后覆盖)"
 
 # ---- 3. apk 源（沿用 R10 基线：北大镜像 immortalwrt 25.12-SNAPSHOT）----
 # refactor 编译架构 aarch64_cortex-a53，与北大镜像 aarch64_cortex-a53 目录一致。

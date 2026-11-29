@@ -23,7 +23,7 @@ on:
           - pt1570-h10-cu
           - pt1500-h10
       source_ref:
-        description: 'Upstream commit override (blank = per-board default)'
+        description: 'Upstream ref or SHA override (blank = latest refactor HEAD, rolling)'
         required: false
         default: ''
         type: string
@@ -194,19 +194,20 @@ jobs:
       - name: Clone rtl9617c-openwrt source
         run: |
           set -e
-          # 2026-11-27 全面转向 refactor HEAD 1e265329e208（三板统一基线，持续跟上游）
-          REF="${{ inputs.source_ref || '1e265329e20873d64ee05d3c95bc59b4b10ce6a4' }}"
+          # 2026-11-29 起：不定死基线，默认每次拉取 refactor 分支最新 HEAD；
+          # source_ref 仅在需要复现/回退时显式传入分支名或 40 位 SHA。
+          REF="${{ inputs.source_ref }}"
+          [ -n "$REF" ] || REF='refactor'
           cd /mnt/build_wrt
           git init -q
           git remote add origin https://github.com/lyq1996/rtl9617c-openwrt.git
-          [ "${#REF}" -eq 40 ] || { echo "::error::source_ref must be a 40-char commit SHA, got: $REF" >&2; exit 1; }
           git fetch -q --depth=1 origin "$REF" || { echo "::error::failed to fetch source ref: $REF" >&2; exit 1; }
           git checkout -q FETCH_HEAD
           echo "SOURCE_HASH=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           _SH=$(git rev-parse HEAD)
           [ "${#_SH}" -eq 40 ] || { echo "::error::SOURCE_HASH invalid: $_SH" >&2; exit 1; }
           echo "SOURCE_REF=$REF"                   >> "$GITHUB_ENV"
-          echo "--- target (refactor 布局) ---"
+          echo "--- target (refactor 布局, rolling HEAD) ---"
           test -f target/linux/rtl9617c/image/Makefile
           # refactor 无 tyfza1.dtsi / rtl8221b-tyfza1.h（那是 base 旧架构）
           test -f target/linux/rtl9617c/dts/rtl9617c-pt1500-h10-2p5g.dts
@@ -393,6 +394,8 @@ jobs:
           rm -f .config
           cat "$GITHUB_WORKSPACE/boards/pt1500-h10/Config.txt" >> .config
           bash "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/configure.sh"
+          # 三机型统一基线：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与 CPU 使用率
+          bash "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" /mnt/build_wrt
 
           # uboot-envtools 的 host fw_printenv 在此 target 会挂，必须保持关闭
           sed -i 's|^CONFIG_PACKAGE_uboot-envtools=y|# CONFIG_PACKAGE_uboot-envtools is not set|' .config
@@ -405,7 +408,8 @@ jobs:
           # refactor 包名：rtl9617c-pon-control / luci-app-rtl9617c-pon（非 tyfza1-*）
           # kmod-nft-fullcone：968f03f 新基线开启的 fullcone NAT（内核模块），firewall4 patch 默认 option fullcone 1
           for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd fitblk \
-                     luci-theme-argon kmod-nft-fullcone; do
+                     luci-theme-argon kmod-nft-fullcone luci-app-rtl9617c-qos-v2 \
+                     luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -437,11 +441,14 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE 未启用" >&2; exit 1; }
           for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd fitblk \
-                     luci-theme-argon; do
+                     luci-theme-argon luci-app-rtl9617c-qos-v2 \
+                     luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym 二次 defconfig 后仍被丢弃" >&2; exit 1; }
             echo "  OK   $sym"
           done
+          grep -q '^CONFIG_PACKAGE_luci-app-rtl9617c-qos=y$' .config \
+            && { echo "ERROR: QoS v1 与 v2 CONFLICTS，必须关闭 v1" >&2; exit 1; } || true
           grep -q '^# CONFIG_PACKAGE_uboot-envtools is not set$' .config \
             || { echo "ERROR: uboot-envtools 必须关闭" >&2; exit 1; }
           echo "  OK   uboot-envtools disabled"
@@ -660,6 +667,19 @@ jobs:
             [ -f "$f" ] || { echo "ERROR: 缺资产 $f" >&2; exit 1; }
           done
           echo "  OK   H10 资产齐全"
+          echo "=== 1b. 三机型统一基线资产 ==="
+          for f in "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
+                   "$GITHUB_WORKSPACE/scripts/apk-keys/openwrt-snapshots.pem" \
+                   "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
+                   "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
+                   "$GITHUB_WORKSPACE/scripts/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system"; do
+            [ -f "$f" ] || { echo "ERROR: 缺统一基线资产 $f" >&2; exit 1; }
+          done
+          grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
+          grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
+          grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
+          grep -q "CPU 使用率" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU 使用率）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
@@ -673,7 +693,8 @@ jobs:
           C="$GITHUB_WORKSPACE/boards/pt1500-h10/Config.txt"
           for sym in CONFIG_PACKAGE_fitblk CONFIG_PACKAGE_rtl9617c-pon-control \
                      CONFIG_PACKAGE_luci-theme-argon CONFIG_PACKAGE_tailscale \
-                     CONFIG_PACKAGE_kmod-nft-fullcone; do
+                     CONFIG_PACKAGE_kmod-nft-fullcone CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2 \
+                     CONFIG_PACKAGE_tc-tiny; do
             grep -q "^${sym}=y$" "$C" || { echo "ERROR: $sym 缺失" >&2; exit 1; }
           done
           echo "  OK   Config 关键符号（含 fullcone NAT 开启）"
@@ -786,10 +807,12 @@ jobs:
             echo "  OK   distfeeds: 自定义 apk 源，有效行 $nfeed（跳过北大镜像计数）"
           else
             npku=$(grep -c 'mirrors\.pku\.edu\.cn/immortalwrt/releases/25\.12-SNAPSHOT/packages/aarch64_cortex-a53/' "$DF" || true)
-            [ "$npku" = 5 ] || { echo "::error::distfeeds 里北大 25.12 源 $npku 条 != 5（base/luci/packages/routing/telephony）"; exit 1; }
+            nustc=$(grep -c 'mirrors\.ustc\.edu\.cn/openwrt/snapshots/packages/aarch64_cortex-a53/' "$DF" || true)
+            [ "$npku" = 5 ] || { echo "::error::distfeeds 里北大 25.12 源 $npku 条 != 5"; exit 1; }
+            [ "$nustc" = 5 ] || { echo "::error::distfeeds 里 USTC snapshots 源 $nustc 条 != 5"; exit 1; }
             grep -v '^[[:space:]]*#' "$DF" | grep -q 'aarch64_cortex-a55' \
               && { echo "::error::distfeeds 有效源指向了 aarch64_cortex-a55（refactor 应为 a53）"; exit 1; }
-            echo "  OK   distfeeds: 北大镜像 25.12-SNAPSHOT ×$npku（aarch64_cortex-a53）"
+            echo "  OK   distfeeds: 北大 ImmortalWrt ×$npku + USTC OpenWrt ×$nustc（aarch64_cortex-a53）"
           fi
 
           # refactor 编译架构就是 aarch64_cortex-a53（与镜像源目录一致），
@@ -805,6 +828,17 @@ jobs:
           [ -f "$ROOT/etc/uci-defaults/91-pt1570-apk-arch" ] \
             || { echo "::error::镜像缺少 91-pt1570-apk-arch 兜底脚本"; exit 1; }
           echo "APK_SOURCE_OK=True feeds=$nfeed"
+
+          # ---- 时区 / NTP 注入校验（首启 config_generate）----
+          CG="$ROOT/bin/config_generate"
+          [ -f "$CG" ] || { echo "::error::镜像缺少 /bin/config_generate"; exit 1; }
+          grep -q "zonename='Asia/Shanghai'" "$CG" \
+            || { echo "::error::config_generate 时区不是 Asia/Shanghai"; exit 1; }
+          grep -q "system.ntp.server='cn.ntp.org.cn'" "$CG" \
+            || { echo "::error::config_generate 缺 cn.ntp.org.cn"; exit 1; }
+          grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$CG" \
+            || { echo "::error::config_generate 缺 ntp.fudan.edu.cn"; exit 1; }
+          echo "TZ_NTP_OK=True Asia/Shanghai + cn.ntp.org.cn + ntp.fudan.edu.cn"
 
           # ---- sysupgrade 机型校验（refactor 标准 fit_do_upgrade）----
           # refactor 无 pt1500-fip.sh 覆盖脚本，升级走 platform.sh 的 fit_do_upgrade；
@@ -929,6 +963,9 @@ jobs:
           grep -q "PON:'+(ponC" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "::error::首页温度行缺 PON 温度数据源"; exit 1; }
+          grep -q "CPU 使用率" \
+            "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "::error::首页缺 CPU 使用率显示"; exit 1; }
           grep -q "lan2:'iTV',lan3:'网口3',lan4:'网口4'" \
             "$ROOT/www/luci-static/resources/view/status/include/29_ports.js" \
             || { echo "::error::端口状态页面板映射（iTV/网口3/网口4）未生效"; exit 1; }
@@ -1209,7 +1246,7 @@ jobs:
           BOARD="${{ matrix.board }}"
           case "$BOARD" in
             pt1570-r10)
-              DEFAULT_REF='1e265329e20873d64ee05d3c95bc59b4b10ce6a4'
+              DEFAULT_REF='refactor'
               PROFILE='youhua_pt1570_r10_rtw89_exp'
               DTS='rtl9617c-pt1570-r10-rtw89'
               COMPAT='youhua,pt1570-r10-rtw89-exp'
@@ -1219,7 +1256,7 @@ jobs:
               # The old 741 DLFW / 742 thermal kernel patches are obsolete:
               # 8192XB chip ops now program AXIDMA itself and AP firmware
               # closes the old C2H/SWSI gaps.
-              DEFAULT_REF='1e265329e20873d64ee05d3c95bc59b4b10ce6a4'
+              DEFAULT_REF='refactor'
               PROFILE='youhua_pt1570_h10_cu_rtw89_exp'
               DTS='rtl9617c-pt1570-h10-cu-rtw89'
               COMPAT='youhua,pt1570-h10-cu-rtw89-exp'
@@ -1294,13 +1331,15 @@ jobs:
           cd /mnt/build_wrt
           git init -q
           git remote add origin https://github.com/lyq1996/rtl9617c-openwrt.git
+          # 2026-11-29 起默认 SOURCE_REF_INPUT=refactor：每次拉取最新 HEAD；
+          # 仅当显式传入 40 位 SHA 时复现旧基线。
           git fetch -q --depth=1 origin "$SOURCE_REF_INPUT" \
             || { echo "::error::failed to fetch source_ref '$SOURCE_REF_INPUT'" >&2; exit 1; }
           git checkout -q FETCH_HEAD
           SOURCE_HASH=$(git rev-parse HEAD)
           echo "SOURCE_HASH=$SOURCE_HASH" >> "$GITHUB_ENV"
-          # Upstream feeds.conf.default has a typo: cryster/ instead of
-          # crysister/. Fix it before feeds update for the new baseline.
+          # 老基线 feeds.conf.default 曾把 crysister 拼成 cryster；新基线已修复，
+          # 保留 sed 作为显式 SHA 回退时的兼容层（无匹配时是 no-op）。
           sed -i 's#github.com/cryster/rtl9617c-packages.git#github.com/crysister/rtl9617c-packages.git#' feeds.conf.default
           echo "source: $SOURCE_HASH (ref=$SOURCE_REF_INPUT)"
 
@@ -1359,6 +1398,12 @@ jobs:
           set -e
           bash "$APPLY_SCRIPT"
 
+      - name: Apply common PT15xx baseline
+        working-directory: /mnt/build_wrt
+        run: |
+          # 三机型统一：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与 CPU 使用率
+          bash "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" /mnt/build_wrt
+
       - name: Configure
         working-directory: /mnt/build_wrt
         run: |
@@ -1375,7 +1420,8 @@ jobs:
                      rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd \
                      fitblk tailscale kmod-rtw89-pci kmod-rtw89-8852ce \
                      kmod-rtw89-8192xbe rtl8852ce-ap-firmware \
-                     rtl8192xbe-ap-firmware; do
+                     rtl8192xbe-ap-firmware luci-app-rtl9617c-qos-v2 \
+                     luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -1385,11 +1431,21 @@ jobs:
           make defconfig
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
-          for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control; do
+          for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control \
+                     luci-app-rtl9617c-qos-v2 tc-tiny; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
           done
+          grep -q '^CONFIG_PACKAGE_luci-app-rtl9617c-qos=y$' .config \
+            && { echo "ERROR: QoS v1 与 v2 CONFLICTS，必须关闭 v1" >&2; exit 1; } || true
+          grep -q "zonename='Asia/Shanghai'" package/base-files/files/bin/config_generate \
+            || { echo "ERROR: 时区未统一为 Asia/Shanghai" >&2; exit 1; }
+          grep -q "system.ntp.server='cn.ntp.org.cn'" package/base-files/files/bin/config_generate \
+            || { echo "ERROR: NTP 缺 cn.ntp.org.cn" >&2; exit 1; }
+          grep -q "system.ntp.server='ntp.fudan.edu.cn'" package/base-files/files/bin/config_generate \
+            || { echo "ERROR: NTP 缺 ntp.fudan.edu.cn" >&2; exit 1; }
+          echo "  OK   统一基线：QoS v2 + 上海时区 + 双 NTP"
           grep -q '^# CONFIG_PACKAGE_uboot-envtools is not set$' .config \
             || { echo "ERROR: uboot-envtools must be off" >&2; exit 1; }
           grep -qE '^CONFIG_PACKAGE_.*rtl.ax.ap.*=y$' .config \
@@ -1493,6 +1549,20 @@ jobs:
               || { echo "ERROR: apk key $k is not PEM" >&2; exit 1; }
             echo "  OK   apk key in image: $k ($(stat -c %s "$ROOT/etc/apk/keys/$k") B)"
           done
+          DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
+          grep -q 'mirrors.pku.edu.cn/immortalwrt' "$DF" \
+            || { echo "ERROR: 镜像缺北大 ImmortalWrt 源" >&2; exit 1; }
+          grep -q 'mirrors.ustc.edu.cn/openwrt' "$DF" \
+            || { echo "ERROR: 镜像缺 USTC OpenWrt 源" >&2; exit 1; }
+          grep -q "zonename='Asia/Shanghai'" "$ROOT/bin/config_generate" \
+            || { echo "ERROR: 镜像时区不是 Asia/Shanghai" >&2; exit 1; }
+          grep -q "system.ntp.server='cn.ntp.org.cn'" "$ROOT/bin/config_generate" \
+            || { echo "ERROR: 镜像缺 cn.ntp.org.cn" >&2; exit 1; }
+          grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$ROOT/bin/config_generate" \
+            || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
+          grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
+          echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + 首页温度/CPU 使用率"
 
           strings "$ITB" | grep -qE 'rtw(8192xb|8852c)(_ap)?_fw.bin' \
             || echo "::warning::no rtw89 firmware string found in ITB"
