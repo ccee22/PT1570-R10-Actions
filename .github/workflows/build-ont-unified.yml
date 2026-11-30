@@ -180,6 +180,7 @@ jobs:
           REF="${{ inputs.source_ref }}"
           [ -n "$REF" ] || REF='refactor'
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$REF"
+          cd /mnt/build_wrt
           echo "--- target (refactor 布局, rolling HEAD) ---"
           test -f target/linux/rtl9617c/image/Makefile
           # refactor 无 tyfza1.dtsi / rtl8221b-tyfza1.h（那是 base 旧架构）
@@ -1284,6 +1285,7 @@ jobs:
         run: |
           set -e
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$SOURCE_REF_INPUT"
+          cd /mnt/build_wrt
           # 老基线 feeds.conf.default 曾把 crysister 拼成 cryster；
           # 保留 sed 作为显式 SHA 回退时的兼容层（无匹配时是 no-op）。
           sed -i 's#github.com/cryster/rtl9617c-packages.git#github.com/crysister/rtl9617c-packages.git#' feeds.conf.default
