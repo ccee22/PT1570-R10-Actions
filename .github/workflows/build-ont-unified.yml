@@ -1566,20 +1566,3 @@ jobs:
             Source ${{ env.SOURCE_REF_INPUT }} @ ${{ env.SOURCE_HASH }}.
             Profile ${{ env.PROFILE }}, DTS ${{ env.DTS }}.
             Back up factory + current firmware before flashing. Revert by reflashing known-good ITB.
-  replaced run: pt1500 install deps
-  replaced run: rtw89 install deps
-  replaced run: pt1500 clone source
-  replaced run: rtw89 clone source
-  replaced run: pt1500 feeds
-  replaced run: rtw89 feeds
-  replaced run: pt1500 cache keys
-  replaced run: pt1500 cache prepare
-  replaced text: jobs helper
-  replaced text: diagnose helper
-  replaced text: rtw89 jobs helper
-  replaced text: remove inline baseline
-  replaced text: rtw89 re-assert fullcone
-  replaced text: rtw89 final fullcone
-  replaced text: H10 final fullcone
-  added common image verify: H10 image verify
-  added common image verify: rtw89 image verify
