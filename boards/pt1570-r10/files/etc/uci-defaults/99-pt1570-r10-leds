@@ -1,0 +1,60 @@
+#!/bin/sh
+# PT1570-R10 LED 修复（2026-11-30）
+# 根因：R10 DTS compatible 第一项是 youhua,pt1570-r10-rtw89-exp，
+# 上游 target/.../board.d/01_leds 只匹配 tianyi,tyfza1-2p5g，
+# 因此 LAN/WAN LED 从未生成 netdev trigger（网卡灯全灭），电源灯也没有
+# 显式 default=1。这里直接写 /etc/config/system，三板行为一致。
+# 编号 99：在公共 98-pt15xx-lan-dhcp 之后执行；boot(START=10) 末尾
+# reload_config 会重启 led 服务，当次启动即生效。
+
+[ -f /etc/config/system ] || exit 0
+
+# 幂等：先删旧 section（重复执行不会叠加）
+for s in led_r10_power led_r10_lan1 led_r10_lan2 led_r10_lan3 led_r10_lan4 led_r10_wan; do
+  uci -q delete "system.$s"
+done
+
+uci -q batch <<'UCI_EOF'
+set system.led_r10_power='led'
+set system.led_r10_power.name='Power'
+set system.led_r10_power.sysfs='LED_PWR_G'
+set system.led_r10_power.trigger='none'
+set system.led_r10_power.default='1'
+
+set system.led_r10_lan1='led'
+set system.led_r10_lan1.name='LAN1'
+set system.led_r10_lan1.sysfs='LED_EPHY0'
+set system.led_r10_lan1.trigger='netdev'
+set system.led_r10_lan1.dev='lan1'
+set system.led_r10_lan1.mode='link tx rx'
+
+set system.led_r10_lan2='led'
+set system.led_r10_lan2.name='LAN2'
+set system.led_r10_lan2.sysfs='LED_EPHY1'
+set system.led_r10_lan2.trigger='netdev'
+set system.led_r10_lan2.dev='lan2'
+set system.led_r10_lan2.mode='link tx rx'
+
+set system.led_r10_lan3='led'
+set system.led_r10_lan3.name='LAN3'
+set system.led_r10_lan3.sysfs='LED_EPHY2'
+set system.led_r10_lan3.trigger='netdev'
+set system.led_r10_lan3.dev='lan3'
+set system.led_r10_lan3.mode='link tx rx'
+
+set system.led_r10_lan4='led'
+set system.led_r10_lan4.name='LAN4'
+set system.led_r10_lan4.sysfs='LED_EPHY3'
+set system.led_r10_lan4.trigger='netdev'
+set system.led_r10_lan4.dev='lan4'
+set system.led_r10_lan4.mode='link tx rx'
+
+set system.led_r10_wan='led'
+set system.led_r10_wan.name='WAN'
+set system.led_r10_wan.sysfs='LED_PPP_G'
+set system.led_r10_wan.trigger='netdev'
+set system.led_r10_wan.dev='pppoe-wan'
+set system.led_r10_wan.mode='link'
+UCI_EOF
+uci -q commit system
+exit 0

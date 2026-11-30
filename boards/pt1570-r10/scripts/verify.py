@@ -113,6 +113,18 @@ check("youhua,pt1570-r10-rtw89-exp" in read(
     os.path.join(SRC, "target/linux/rtl9617c/base-files/etc/board.d/02_network")),
     "board registered in board.d/02_network (network config generated)")
 
+# 6.5) LED triggers: custom board_name is not matched by upstream 01_leds,
+# so our uci-defaults must create the netdev triggers and power LED explicitly.
+led_script = os.path.join(ASSETS, "files/etc/uci-defaults/99-pt1570-r10-leds")
+check(os.path.isfile(led_script),
+      "LED uci-defaults present (board_name 不匹配上游 01_leds)")
+led = read(led_script)
+check("LED_PWR_G" in led and "default='1'" in led,
+      "LED script forces power LED on")
+for n in range(4):
+    check(("LED_EPHY%d" % n) in led and ("dev='lan%d'" % (n + 1)) in led,
+          "LED script binds LED_EPHY%d to lan%d" % (n, n + 1))
+
 # 6) External feed URL typo in upstream feeds.conf.default must be corrected.
 check("crysister/rtl9617c-packages.git" in feeds,
       "feed URL corrected to crysister/rtl9617c-packages.git")

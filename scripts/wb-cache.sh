@@ -81,6 +81,29 @@ case "$CMD" in
     echo "cache prepared: source mtimes aged, cached stamps refreshed, toolchain info.mk synced"
     ;;
 
+  jobs)
+    awk -v p="$(nproc)" '/^MemAvailable:/{m=int($2/2097152)+1}
+      END{n=(m<p?m:p); if(n<1)n=1; print n}' /proc/meminfo
+    ;;
+
+  diagnose)
+    LOG="${1:-}"
+    if [ ! -f "$LOG" ]; then
+      echo "::warning::build log $LOG missing"
+      exit 0
+    fi
+    FAILED_SUB=$(grep -oE 'ERROR: [^ ]+ failed to build' "$LOG" \
+      | tail -1 | sed 's/^ERROR: //; s/ failed to build$//' || true)
+    if [ -n "$FAILED_SUB" ]; then
+      emit FAILED_SUB "$FAILED_SUB"
+      echo "::error::build failed in $FAILED_SUB (rerunning that target with V=s)"
+    fi
+    echo "::group::candidate error lines"
+    grep -nE '(^|[[:space:]])(ERROR:|error:|\*\*\* .*Error [0-9]+|make(\[[0-9]+\])?: \*\*\*)|unable to select packages|no such package|Image too big|not found' \
+      "$LOG" | tail -40 || echo '(no ERROR/Error line matched)'
+    echo "::endgroup::"
+    ;;
+
   stats)
     echo "=== ccache stats ==="
     if command -v ccache >/dev/null 2>&1; then

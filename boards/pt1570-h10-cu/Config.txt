@@ -1,6 +1,6 @@
 # PT1570-H10-CU rtw89 实验板云编译配置。
 # 上游 refactor 分支滚动 HEAD（不锁 SHA），每次编译拉取最新源码。
-# 三机型统一基线：软件选择 / 双公钥 / 国内双镜像源 / 时区 / NTP / QoS v2 / 首页信息。
+# 三机型统一基线：软件选择 / 双公钥 / 国内双镜像源 / 时区 / NTP / QoS v2 / fullcone NAT / 首页信息。
 #   修改本文件的公共段时，必须同步 pt1500-h10 与 pt1570-r10 的 Config.txt。
 # NO private rtl_ax_ap.ko；rtw89 走 mac80211 kmod + AP firmware 包。
 
@@ -34,6 +34,8 @@ CONFIG_PACKAGE_uhttpd=y
 CONFIG_PACKAGE_uhttpd-mod-ubus=y
 CONFIG_PACKAGE_firewall4=y
 CONFIG_PACKAGE_dnsmasq=y
+# ---- fullcone NAT（三机型统一；内核模块 + 上游 firewall4 patch）----
+CONFIG_PACKAGE_kmod-nft-fullcone=y
 # ---- Argon / 简体中文 ----
 CONFIG_PACKAGE_luci-theme-argon=y
 CONFIG_PACKAGE_luci-i18n-base-zh-cn=y

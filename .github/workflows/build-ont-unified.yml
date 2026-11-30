@@ -172,41 +172,14 @@ jobs:
         # target/linux/rtl9617c/pe/Makefile 硬编码它们编译 MIPS32 裸机 PE 程序。
         # refactor 的 rtl9617c-pon-control（Rust）需要 host rustup 补 aarch64-unknown-linux-musl std。
         run: |
-          sudo apt-get update -yqq
-          sudo apt-get install -y --no-install-recommends \
-            asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang clang-18 cmake cpio curl device-tree-compiler flex gawk \
-            gettext git g++-multilib gcc-multilib gperf help2man intltool \
-            libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
-            libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev \
-            libtool libyaml-dev lld lld-18 llvm llvm-18 ninja-build p7zip-full patch pkgconf \
-            python3 python3-docutils python3-pip python3-ply python3-pyelftools \
-            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
-            uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
-          if command -v rustup >/dev/null 2>&1; then
-            rustup target add aarch64-unknown-linux-musl
-            rustup target list --installed
-          else
-            echo "::error::runner 缺 rustup，无法补 aarch64-unknown-linux-musl std" >&2
-            exit 1
-          fi
+          bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
       - name: Clone rtl9617c-openwrt source
         run: |
           set -e
-          # 2026-11-29 起：不定死基线，默认每次拉取 refactor 分支最新 HEAD；
-          # source_ref 仅在需要复现/回退时显式传入分支名或 40 位 SHA。
           REF="${{ inputs.source_ref }}"
           [ -n "$REF" ] || REF='refactor'
-          cd /mnt/build_wrt
-          git init -q
-          git remote add origin https://github.com/lyq1996/rtl9617c-openwrt.git
-          git fetch -q --depth=1 origin "$REF" || { echo "::error::failed to fetch source ref: $REF" >&2; exit 1; }
-          git checkout -q FETCH_HEAD
-          echo "SOURCE_HASH=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
-          _SH=$(git rev-parse HEAD)
-          [ "${#_SH}" -eq 40 ] || { echo "::error::SOURCE_HASH invalid: $_SH" >&2; exit 1; }
-          echo "SOURCE_REF=$REF"                   >> "$GITHUB_ENV"
+          bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$REF"
           echo "--- target (refactor 布局, rolling HEAD) ---"
           test -f target/linux/rtl9617c/image/Makefile
           # refactor 无 tyfza1.dtsi / rtl8221b-tyfza1.h（那是 base 旧架构）
@@ -225,8 +198,7 @@ jobs:
           SOURCE_REF: ${{ inputs.source_ref }}
           SOURCE_HASH: ${{ env.SOURCE_HASH }}
         run: |
-          bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" key /mnt/build_wrt pt1500-h10
-          bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" dlkey /mnt/build_wrt pt1500-h10
+          BOARD=pt1500-h10 bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" key /mnt/build_wrt
 
       - name: Restore toolchain cache
         if: ${{ !inputs.test_only }}
@@ -250,7 +222,7 @@ jobs:
 
       - name: Prepare restored cache
         if: ${{ !inputs.test_only }}
-        run: bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" prepare /mnt/build_wrt
+        run: BOARD=pt1500-h10 bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" prepare /mnt/build_wrt
       - name: Build PE firmware (pe-tx-code.h) [base-only; skipped on refactor]
         # PE 固件（rtl_ax_ap / pe-tx-code.h）是 base 20b4cf4 基线的 WiFi 残留物。
         # refactor HEAD b5025a9d1c95 的 rtl9617c target 是纯 2.5G 无 WiFi：
@@ -303,44 +275,7 @@ jobs:
       - name: Update and install feeds
         working-directory: wrt
         run: |
-          LOG="$GITHUB_WORKSPACE/step-feeds.log"
-          : > "$LOG"
-          exec > >(tee -a "$LOG") 2>&1
-          trap '
-            rc=$?
-            if [ "$rc" -ne 0 ]; then
-              sleep 1
-              echo "::group::FEEDS STEP FAILED (exit $rc) - last 80 lines"
-              tail -n 80 "$LOG"
-              echo "::endgroup::"
-              last_step=$(grep "^STEP:" "$LOG" | tail -n 1)
-              echo "::error::失败前最后进度: ${last_step:-未知}"
-              grep -E "fatal:|error:|Error [0-9]|ERROR|No such file|not found|Failed|failed|denied|timed out|refusing" "$LOG" \
-                | grep -v "::error::" | tail -n 6 | tr -d "\r" | while IFS= read -r l; do
-                    echo "::error::${l//%/%25}"
-                  done
-              echo "::error::Update and install feeds 失败 (exit $rc)"
-            fi
-          ' EXIT
-
-          echo "STEP: feeds update -a"
-          ./scripts/feeds update -a
-          echo "STEP: feeds install -a"
-          ./scripts/feeds install -a
-          echo "STEP: fix feed file permissions"
-          # rpcd 会拒绝 world-writable 的 ucode handler
-          chmod -R go-w feeds/luci feeds/packages 2>/dev/null || true
-          find feeds/luci -path '*/root/usr/share/rpcd/ucode/*' -type f -exec chmod 0755 {} + 2>/dev/null || true
-          find feeds/luci -path '*/root/usr/share/rpcd/acl.d/*.json' -type f -exec chmod 0644 {} + 2>/dev/null || true
-          # luci-app-argon-config / luci-theme-argon 带的是 CRLF（#!/bin/sh\r）+ 0644，
-          # rpcd exec 插件一个都加载不了 → 主题设置页 luci.argon/avail -32000。
-          # feed 源码先归一化一次，最终由 files-h10 overlay + 产物断言兜底。
-          find feeds -path '*/root/usr/libexec/rpcd/*' -type f -print 2>/dev/null | while IFS= read -r f; do
-            [ "$(head -c 2 "$f" 2>/dev/null)" = '#!' ] || continue
-            tr -d '\r' < "$f" > "$f.lf" && cat "$f.lf" > "$f" && rm -f "$f.lf"
-            chmod 0755 "$f"
-          done || true
-          echo "  OK   rpcd exec 插件：CRLF 归一化 + 0755"
+          bash "$GITHUB_WORKSPACE/scripts/wf-feeds.sh"
 
       - name: Apply H10 board fixes (PON mode + panel LED GPIO)
         env:
@@ -375,6 +310,9 @@ jobs:
             } > "$GITHUB_WORKSPACE/wrt/files/etc/apk/repositories.d/customfeeds.list"
             echo "custom packages repo: $URL/targets/rtl9617c/generic/packages/packages.adb"
           fi
+
+      - name: Apply common PT15xx baseline
+        run: |
 
       - name: Configure
         working-directory: wrt
@@ -441,7 +379,7 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE 未启用" >&2; exit 1; }
           for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd fitblk \
-                     luci-theme-argon luci-app-rtl9617c-qos-v2 \
+                     luci-theme-argon kmod-nft-fullcone luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym 二次 defconfig 后仍被丢弃" >&2; exit 1; }
@@ -716,6 +654,15 @@ jobs:
             grep -q "^${sym}=y$" "$C" || { echo "ERROR: $sym 缺失" >&2; exit 1; }
           done
           echo "  OK   Config 关键符号（含 fullcone NAT 开启）"
+          echo "=== 5. 三机型公共步骤统一（方案A）==="
+          for s in wf-install-deps.sh wf-feeds.sh wf-clone-source.sh \
+                   wf-verify-image.sh wb-cache.sh; do
+            [ -f "$GITHUB_WORKSPACE/scripts/$s" ] \
+              || { echo "ERROR: 缺公共脚本 scripts/$s" >&2; exit 1; }
+            grep -q "scripts/$s" "$WF" \
+              || { echo "ERROR: workflow 未调用公共脚本 $s" >&2; exit 1; }
+          done
+          echo "  OK   两 job 共用 5 个公共脚本（仅版型/WiFi 差异保留）"
           echo "H10_PREFLIGHT_OK=True"
 
       - name: Upload config (test_only)
@@ -731,7 +678,7 @@ jobs:
         working-directory: wrt
         run: |
           make package/base-files/clean >/dev/null 2>&1 || true
-          JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" jobs /mnt/build_wrt)
+          JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)
           echo "JOBS=$JOBS" >> "$GITHUB_ENV"
           make download -j"$JOBS"
 
@@ -741,7 +688,7 @@ jobs:
         working-directory: wrt
         run: |
           set -e
-          JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" jobs /mnt/build_wrt)
+          JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)
           echo "JOBS=$JOBS" >> "$GITHUB_ENV"
           echo "building toolchain with -j$JOBS"
           make -j"$JOBS" toolchain/compile
@@ -763,12 +710,12 @@ jobs:
           set -o pipefail
           LOG="$GITHUB_WORKSPACE/build.log"
           : > "$LOG"
-          JOBS="${JOBS:-$(bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" jobs /mnt/build_wrt)}"
+          JOBS="${JOBS:-$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)}"
           echo "parallel jobs=$JOBS"
           if make -j"$JOBS" 2>&1 | tee -a "$LOG"; then
             echo "PARALLEL_BUILD_OK=True"
           else
-            bash "$GITHUB_WORKSPACE/scripts/wb-build-common.sh" diagnose "$LOG" || true
+            bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" diagnose "$LOG" || true
             FAILED_SUB=$(grep -oE 'ERROR: [^ ]+ failed to build' "$LOG" | tail -1 | sed 's/^ERROR: //; s/ failed to build$//' || true)
             if [ -n "$FAILED_SUB" ]; then
               case "$FAILED_SUB" in package/*|target/*) RETRY="$FAILED_SUB/compile" ;; *) RETRY="$FAILED_SUB" ;; esac
@@ -800,6 +747,7 @@ jobs:
         run: |
           set -e
           ROOT=$(ls -d build_dir/target-*/root-rtl9617c* 2>/dev/null | head -1)
+          bash "$GITHUB_WORKSPACE/scripts/wf-verify-image.sh" "$ROOT"
           [ -n "$ROOT" ] || { echo "::error::找不到 rootfs 目录 build_dir/target-*/root-rtl9617c*"; exit 1; }
           echo "rootfs dir: $ROOT"
 
@@ -1330,40 +1278,16 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update -yqq
-          sudo apt-get install -y --no-install-recommends \
-            asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang curl cmake cpio device-tree-compiler flex gawk \
-            gettext git g++-multilib gcc-multilib gperf help2man intltool \
-            libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev \
-            libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev \
-            libtool libyaml-dev lld llvm ninja-build p7zip-full patch pkgconf \
-            python3 python3-docutils python3-pip python3-ply python3-pyelftools \
-            qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo \
-            uglifyjs unzip wget xmlto xxd zlib1g-dev zstd
-          if command -v rustup >/dev/null 2>&1; then
-            rustup target add aarch64-unknown-linux-musl
-          else
-            echo "::error::runner missing rustup" >&2; exit 1
-          fi
+          bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
       - name: Clone rtl9617c-openwrt source
         run: |
           set -e
-          cd /mnt/build_wrt
-          git init -q
-          git remote add origin https://github.com/lyq1996/rtl9617c-openwrt.git
-          # 2026-11-29 起默认 SOURCE_REF_INPUT=refactor：每次拉取最新 HEAD；
-          # 仅当显式传入 40 位 SHA 时复现旧基线。
-          git fetch -q --depth=1 origin "$SOURCE_REF_INPUT" \
-            || { echo "::error::failed to fetch source_ref '$SOURCE_REF_INPUT'" >&2; exit 1; }
-          git checkout -q FETCH_HEAD
-          SOURCE_HASH=$(git rev-parse HEAD)
-          echo "SOURCE_HASH=$SOURCE_HASH" >> "$GITHUB_ENV"
-          # 老基线 feeds.conf.default 曾把 crysister 拼成 cryster；新基线已修复，
+          bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$SOURCE_REF_INPUT"
+          # 老基线 feeds.conf.default 曾把 crysister 拼成 cryster；
           # 保留 sed 作为显式 SHA 回退时的兼容层（无匹配时是 no-op）。
           sed -i 's#github.com/cryster/rtl9617c-packages.git#github.com/crysister/rtl9617c-packages.git#' feeds.conf.default
-          echo "source: $SOURCE_HASH (ref=$SOURCE_REF_INPUT)"
+          echo "source: $(git rev-parse HEAD) (ref=$SOURCE_REF_INPUT)"
 
       - name: Compute build cache keys
         id: cachekeys
@@ -1409,10 +1333,7 @@ jobs:
       - name: Update and install feeds
         working-directory: /mnt/build_wrt
         run: |
-          set -e
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
-          echo "feeds done"
+          bash "$GITHUB_WORKSPACE/scripts/wf-feeds.sh"
 
       - name: Apply board assets
         working-directory: /mnt/build_wrt
@@ -1443,7 +1364,7 @@ jobs:
                      fitblk tailscale kmod-rtw89-pci kmod-rtw89-8852ce \
                      kmod-rtw89-8192xbe rtl8852ce-ap-firmware \
                      rtl8192xbe-ap-firmware luci-app-rtl9617c-qos-v2 \
-                     luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
+                     luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -1454,7 +1375,7 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
           for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control \
-                     luci-app-rtl9617c-qos-v2 tc-tiny; do
+                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
@@ -1516,8 +1437,7 @@ jobs:
         working-directory: /mnt/build_wrt
         run: |
           set -e
-          JOBS=$(awk -v p="$(nproc)" '/^MemAvailable:/{m=int($2/2097152)+1}
-            END{n=(m<p?m:p); if(n<1)n=1; print n}' /proc/meminfo)
+          JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)
           echo "JOBS=$JOBS" >> "$GITHUB_ENV"
           echo "building toolchain with -j$JOBS"
           make -j"$JOBS" toolchain/compile
@@ -1563,6 +1483,7 @@ jobs:
 
           # ---- apk repository keys: both OpenWrt snapshot and ImmortalWrt ----
           ROOT=$(ls -d build_dir/target-*/root-rtl9617c* 2>/dev/null | head -1)
+          bash "$GITHUB_WORKSPACE/scripts/wf-verify-image.sh" "$ROOT"
           [ -n "$ROOT" ] || { echo "ERROR: rootfs dir not found for apk key check" >&2; exit 1; }
           for k in openwrt-snapshots.pem immortalwrt-25.12.pem; do
             [ -s "$ROOT/etc/apk/keys/$k" ] \
@@ -1645,3 +1566,20 @@ jobs:
             Source ${{ env.SOURCE_REF_INPUT }} @ ${{ env.SOURCE_HASH }}.
             Profile ${{ env.PROFILE }}, DTS ${{ env.DTS }}.
             Back up factory + current firmware before flashing. Revert by reflashing known-good ITB.
+  replaced run: pt1500 install deps
+  replaced run: rtw89 install deps
+  replaced run: pt1500 clone source
+  replaced run: rtw89 clone source
+  replaced run: pt1500 feeds
+  replaced run: rtw89 feeds
+  replaced run: pt1500 cache keys
+  replaced run: pt1500 cache prepare
+  replaced text: jobs helper
+  replaced text: diagnose helper
+  replaced text: rtw89 jobs helper
+  replaced text: remove inline baseline
+  replaced text: rtw89 re-assert fullcone
+  replaced text: rtw89 final fullcone
+  replaced text: H10 final fullcone
+  added common image verify: H10 image verify
+  added common image verify: rtw89 image verify
