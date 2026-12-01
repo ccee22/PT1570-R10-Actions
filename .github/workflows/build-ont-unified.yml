@@ -26,7 +26,7 @@ on:
           - pt1570-h10-cu
           - pt1500-h10
       source_ref:
-        description: 'Upstream ref or SHA override (blank = latest refactor HEAD, rolling)'
+        description: 'Upstream ref or SHA override (blank = pinned crysister/rtl9617c-immortalwrt master HEAD)'
         required: false
         default: ''
         type: string
@@ -177,7 +177,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
-      - name: Clone rtl9617c-openwrt source
+      - name: Clone rtl9617c-immortalwrt source
         run: |
           set -e
           REF="${{ inputs.source_ref }}"
@@ -631,18 +631,15 @@ jobs:
                    "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
                    "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
                    "$GITHUB_WORKSPACE/scripts/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system" \
-                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
-                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/97-pt15xx-qos-dpi-guard"; do
+                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"; do
             [ -f "$f" ] || { echo "ERROR: 缺统一基线资产 $f" >&2; exit 1; }
           done
-          grep -q "dpi.enabled='0'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/97-pt15xx-qos-dpi-guard" \
-            || { echo "ERROR: QoS DPI 防护脚本内容不符" >&2; exit 1; }
           grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "CPU 使用率" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js"
           grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN 192.168.2.1+DHCPv4/QoS DPI 防 OOM）"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN 192.168.2.1+DHCPv4）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
@@ -943,6 +940,13 @@ jobs:
           grep -q "CPU 使用率" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "::error::首页缺 CPU 使用率显示"; exit 1; }
+          # ---- ucode 运行时对齐：ImmortalWrt 新版 + QoS v2 PFC unsupported 修复 ----
+          strings "$ROOT/usr/bin/ucode" | grep -q 'libucode.so.2026' \
+            || { echo "::error::ucode 运行时过旧（需 ImmortalWrt 2026 版）"; exit 1; }
+          grep -q 'out.unsupported = true' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
+            || { echo "::error::qos_v2_hw.uc 缺 PFC unsupported 修复"; exit 1; }
+          echo "  OK   ucode 运行时 + QoS v2 PFC unsupported 修复已对齐"
           grep -q "lan2:'iTV',lan3:'网口3',lan4:'网口4'" \
             "$ROOT/www/luci-static/resources/view/status/include/29_ports.js" \
             || { echo "::error::端口状态页面板映射（iTV/网口3/网口4）未生效"; exit 1; }
@@ -1077,15 +1081,15 @@ jobs:
           files: artifact/*.itb
           body: |
             Firmware `pt1500-h10-sysupgrade.itb` — SHA256 `${{ env.FW_SHA256 }}`
-            源码 lyq1996/rtl9617c-openwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
-            基线：refactor 分支（2.5G 正解架构；网友 lyq1996 本机编译固件已实机验证 2.5G 可用）
+            源码 crysister/rtl9617c-immortalwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
+            基线：ImmortalWrt master（新版 ucode 运行时，QoS v2 DPI/硬件行为审计可用）
             机型 ${{ env.MODEL }} / profile `${{ env.PROFILE }}` / DTS `${{ env.DTS }}`（上游原生，未改动）
             布局：factory(8 MiB static) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
-            架构：aarch64_cortex-a53（refactor CPU_TYPE=cortex-a53）
+            架构：aarch64_cortex-a53
             2.5G：HisGMII PHY + 独立 SerDes PHY + 按速切 2500BASEX/SGMII + patch 700-730（防回退断言已开）
             校验：见本页 SHA256（artifact 仅含 sysupgrade.itb）。
             packages 不再随固件发布；统一产出只含 sysupgrade.itb。
-            ⚠️ 本次从 base 20b4cf4 切到 refactor 基线，是本机型 2.5G 的根本性修复尝试；
+            本次基线对齐 ImmortalWrt/新版 ucode，恢复 QoS v2 DPI 与硬件行为审计；
                依据为两固件二进制比对（见项目报告）。请刷入后接 2.5G 设备实测 link，
                读 `ethtool` / `dmesg | grep -E 'P6|serdes|hisgmii|8221'` 验证。
 
@@ -1134,7 +1138,7 @@ jobs:
           BOARD="${{ matrix.board }}"
           case "$BOARD" in
             pt1570-r10)
-              DEFAULT_REF='refactor'
+              DEFAULT_REF='38b2a4a68de3bf8d251c9b2df222972714760203'
               PROFILE='youhua_pt1570_r10_rtw89_exp'
               DTS='rtl9617c-pt1570-r10-rtw89'
               COMPAT='youhua,pt1570-r10-rtw89-exp'
@@ -1144,7 +1148,7 @@ jobs:
               # The old 741 DLFW / 742 thermal kernel patches are obsolete:
               # 8192XB chip ops now program AXIDMA itself and AP firmware
               # closes the old C2H/SWSI gaps.
-              DEFAULT_REF='refactor'
+              DEFAULT_REF='38b2a4a68de3bf8d251c9b2df222972714760203'
               PROFILE='youhua_pt1570_h10_cu_rtw89_exp'
               DTS='rtl9617c-pt1570-h10-cu-rtw89'
               COMPAT='youhua,pt1570-h10-cu-rtw89-exp'
@@ -1198,7 +1202,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
-      - name: Clone rtl9617c-openwrt source
+      - name: Clone rtl9617c-immortalwrt source
         run: |
           set -e
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$SOURCE_REF_INPUT"
@@ -1426,6 +1430,12 @@ jobs:
             || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
           grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
+          strings "$ROOT/usr/bin/ucode" | grep -q 'libucode.so.2026' \
+            || { echo "ERROR: ucode 运行时过旧（需 ImmortalWrt 2026 版）" >&2; exit 1; }
+          grep -q 'out.unsupported = true' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
+            || { echo "ERROR: qos_v2_hw.uc 缺 PFC unsupported 修复" >&2; exit 1; }
+          echo "  OK   ucode 运行时 + QoS v2 PFC unsupported 修复已对齐"
           [ -s "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" ] \
             || { echo "ERROR: 镜像缺 LAN+DHCP 首启脚本" >&2; exit 1; }
           grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
