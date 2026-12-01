@@ -4,6 +4,9 @@ name: ONT-UNIFIED-Build
 #   board 支持：单板 / 任意两板 / 三板全选；双板与三板用 matrix + job gate 并行。
 #   PT1500-H10 走 jobs.pt1500；PT1570-R10 与 PT1570-H10-CU 走 jobs.rtw89。
 # 所有板级资产统一在 boards/<board>/，共享脚本在 scripts/。
+# 产出统一命名（三板一致）：固件 <board>-sysupgrade.itb，artifact/release 同名
+#   <board>-sysupgrade-<run>，诊断附件 <board>-sysupgrade-{config,build-log}-<run>；
+#   固件 artifact/release 只含 sysupgrade.itb，构建信息写入 release 正文。
 # U-Boot 独立入口见 build-uboot-youhua.yml。
 
 on:
@@ -38,7 +41,7 @@ on:
         default: false
         type: boolean
       publish_packages:
-        description: 'PT1500-H10 only: also collect/publish matching packages'
+        description: 'DEPRECATED/ignored: releases contain sysupgrade.itb only'
         required: false
         default: false
         type: boolean
@@ -108,11 +111,11 @@ jobs:
           echo "selection=$SELECTION pt1500=$PT1500 rtw89=$RT_JSON"
 
   pt1500:
-    name: PT1500-H10-2P5G-CT-sysupgrade / build
+    name: pt1500-h10 / build
     needs: select
     if: ${{ needs.select.outputs.pt1500 == 'true' }}
     concurrency:
-      group: pt1500-h10-2p5g-ct-sysupgrade-${{ github.ref }}
+      group: pt1500-h10-sysupgrade-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 350
@@ -670,7 +673,7 @@ jobs:
         if: ${{ inputs.test_only }}
         uses: actions/upload-artifact@v6
         with:
-          name: PT1500-H10-2P5G-CT-sysupgrade-config-${{ github.run_number }}
+          name: pt1500-h10-sysupgrade-config-${{ github.run_number }}
           path: Config-final.txt
           retention-days: 14
 
@@ -1028,25 +1031,15 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v6
         with:
-          name: PT1500-H10-2P5G-CT-sysupgrade-build-log-${{ github.run_number }}
+          name: pt1500-h10-sysupgrade-build-log-${{ github.run_number }}
           path: |
             build.log
             step-feeds.log
           if-no-files-found: warn
           retention-days: 30
 
-      - name: Refresh package index
-        if: ${{ !inputs.test_only && inputs.publish_packages }}
-        working-directory: wrt
-        run: |
-          make package/index
-          find bin/targets/rtl9617c/generic/packages bin/packages \
-            -name packages.adb -printf '%p %s bytes\n' 2>/dev/null | sort || true
-
-      - name: Collect firmware + matching packages
+      - name: Collect sysupgrade firmware
         if: ${{ !inputs.test_only }}
-        env:
-          PUBLISH_PACKAGES: ${{ inputs.publish_packages }}
         run: |
           set -e
           OUT="$GITHUB_WORKSPACE/artifact"
@@ -1055,99 +1048,20 @@ jobs:
           echo "===== bin/targets/rtl9617c/generic ====="
           ls -lh bin/targets/rtl9617c/generic/ | head -40
 
-          find bin/targets/rtl9617c/generic -maxdepth 1 -type f \
-            -name "*${PROFILE}*" ! -name "*.json" \
-            -exec cp -v {} "$OUT/" \;
-
-          ls "$OUT/"*sysupgrade.itb >/dev/null 2>&1 || {
-            echo "ERROR: 没有产出 ${PROFILE} 的 sysupgrade.itb" >&2; exit 1; }
-
-          cp .config "$OUT/Config-final.txt"
-          echo "$SOURCE_HASH" > "$OUT/source-commit.txt"
-          {
-            echo "board=$MODEL ($BOARD_NAME)"
-            echo "release_id=PT1500-H10-2P5G-CT-sysupgrade"
-            echo "artifact_type=sysupgrade"
-            echo "profile=$PROFILE"
-            echo "dts=$DTS (Taurus upstream @ $SOURCE_HASH; 面板灯 GPIO 已按原厂 DTB bank0 覆盖)"
-            echo "source_ref=$SOURCE_REF (baseline=taurus $SOURCE_HASH, 平台驱动统一 taurus 命名, 2.5G 架构保留)"
-            echo "source_commit=$SOURCE_HASH"
-            echo "baseline=taurus $SOURCE_HASH — 内核 6.18 + HisGMII PHY + Taurus SerDes/Lane PHY + RTL8221B netdev 灯 + fullcone NAT(POLICY fullcone,IPv4)（2.5G 架构保留；PON/LuCI 由 rtl9617c feed 提供）"
-            echo "abi=ubi_device / factory(8MiB,static) / fit / rootfs_data"
-            echo "firmware=sysupgrade.itb (FIT external-static-with-rootfs, 标准 fit_do_upgrade)"
-            echo "bootloader=lyq1996/rtl9617c-uboot@ad056996854c (2026-11-22, pt1500-h10-2p5g_defconfig)"
-            echo "bootloader_factory_size=8388608 (8 MiB static, /api/info board_data)"
-            echo "factory_image=p1500-h10-factory.bin sha256=08cf837e... (device readback byte-identical)"
-            echo "factory_base_mac=fc:34:e2:69:1b:7a"
-            echo "factory_pon_sn=YHTCE2691B7A"
-            echo "arch=aarch64_cortex-a53 (refactor CPU_TYPE=cortex-a53)"
-            echo "lan_ip=192.168.2.1/24 (三机型统一；config_generate 出厂默认 + 首启脚本迁移旧 192.168.1.1/18.1，避免与运营商光猫冲突)"
-            echo "default_wan=pon0.1101 pppoe (95 脚本负责: VLAN 1101 + mtu1500 + PON FE on)"
-            echo "wifi=none (2.5G variant)"
-            echo "2p5g=Taurus DTS realtek,hisgmii + serdes-option-mode + phy-mode=2500base-x + phys=&serdes；驱动 realtek_hisgmii.c + phy-taurus-serdes.c/phy-taurus-lane.c + patch 700-730 (防回退断言，串回 base 会编译失败)"
-            echo "packages=publish_packages=false（暂不产出同批 packages，减少下载量）"
-          } > "$OUT/BUILD_INFO.txt"
-
-          case "$PUBLISH_PACKAGES" in
-            false) DO_PACKAGES=0 ;;
-            *)     DO_PACKAGES=1 ;;
-          esac
-          if [ "$DO_PACKAGES" = "1" ]; then
-            ROOT="$GITHUB_WORKSPACE/pkgroot"
-            rm -rf "$ROOT"
-            mkdir -p "$ROOT/targets/rtl9617c/generic/packages" "$ROOT/packages"
-            cp -a bin/targets/rtl9617c/generic/packages/. \
-                  "$ROOT/targets/rtl9617c/generic/packages/" 2>/dev/null || true
-            if [ -d bin/packages ]; then cp -a bin/packages/. "$ROOT/packages/"; fi
-
-            KMOD_N=$(find "$ROOT" -type f -name 'kmod-*.apk' | wc -l)
-            APK_N=$(find "$ROOT" -type f -name '*.apk' | wc -l)
-            IDX_N=$(find "$ROOT" -type f -name 'packages.adb' | wc -l)
-            echo "===== matching packages: kmod=$KMOD_N apk=$APK_N index=$IDX_N ====="
-            test "$KMOD_N" -gt 0 || { echo "ERROR: 没有 kmod-*.apk" >&2; exit 1; }
-            test "$APK_N"  -gt 0 || { echo "ERROR: 没有 .apk" >&2; exit 1; }
-            test "$IDX_N"  -gt 0 || { echo "ERROR: 没有 packages.adb" >&2; exit 1; }
-
-            if [ -f public-key.pem ]; then
-              cp public-key.pem "$ROOT/public-key.pem"
-            else
-              echo "WARN: public-key.pem 缺失，跨批次装包需自行导公钥" >&2
-            fi
-            {
-              echo "# 同批 packages（源码 $SOURCE_REF @ $SOURCE_HASH，架构 aarch64_cortex-a53）"
-              echo "# 解包到静态站点根 BASE 后按需写入 /etc/apk/repositories.d/customfeeds.list"
-              echo "BASE/targets/rtl9617c/generic/packages/packages.adb"
-              find "$ROOT/packages" -name packages.adb -printf '%P\n' 2>/dev/null \
-                | sort | sed 's|^|BASE/packages/|' || true
-            } > "$ROOT/apk-repos.txt"
-            {
-              echo "source_ref=$SOURCE_REF"
-              echo "source_commit=$SOURCE_HASH"
-              echo "target=rtl9617c/generic"
-              echo "profile=$PROFILE"
-              echo "arch_packages=aarch64_cortex-a53"
-              echo "linux=$(grep -m1 '^CONFIG_LINUX_VERSION=' .config || echo unknown)"
-              echo "kmods=$KMOD_N apks=$APK_N indexes=$IDX_N"
-            } > "$ROOT/BUILD_INFO.txt"
-
-            cd "$GITHUB_WORKSPACE"
-            tar --zstd -cf "artifact/PT1500-H10-2P5G-CT-sysupgrade-packages-${{ github.run_number }}.tar.zst" \
-                -C "$ROOT" .
-            ls -lh "artifact/PT1500-H10-2P5G-CT-sysupgrade-packages-${{ github.run_number }}.tar.zst"
-          fi
-
-          cd "$OUT"
-          find . -maxdepth 1 -type f ! -name sha256sums.txt -printf '%f\n' \
-            | sort | xargs sha256sum > sha256sums.txt
-          echo "===== artifact ====="
-          ls -lh
+          ITB=$(ls bin/targets/rtl9617c/generic/*"${PROFILE}"*sysupgrade.itb 2>/dev/null | head -1)
+          [ -n "$ITB" ] || ITB=$(ls bin/targets/rtl9617c/generic/*sysupgrade.itb 2>/dev/null | head -1)
+          [ -n "$ITB" ] || { echo "ERROR: 没有产出 ${PROFILE} 的 sysupgrade.itb" >&2; exit 1; }
+          cp -v "$ITB" "$OUT/pt1500-h10-sysupgrade.itb"
+          echo "FW_SHA256=$(sha256sum "$OUT/pt1500-h10-sysupgrade.itb" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "===== artifact (sysupgrade only) ====="
+          ls -lh "$OUT"
 
       - name: Upload firmware
         if: ${{ !inputs.test_only }}
         uses: actions/upload-artifact@v6
         with:
-          name: PT1500-H10-2P5G-CT-sysupgrade-${{ github.run_number }}
-          path: artifact/*
+          name: pt1500-h10-sysupgrade-${{ github.run_number }}
+          path: artifact/*.itb
           if-no-files-found: error
           retention-days: 30
 
@@ -1155,19 +1069,19 @@ jobs:
         if: ${{ !inputs.test_only && inputs.create_release }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: PT1500-H10-2P5G-CT-sysupgrade-${{ github.run_number }}
-          name: PT1500-H10-2P5G-CT-sysupgrade (${{ github.run_number }})
-          files: artifact/*
+          tag_name: pt1500-h10-sysupgrade-${{ github.run_number }}
+          name: pt1500-h10 sysupgrade (${{ github.run_number }})
+          files: artifact/*.itb
           body: |
-            Release ID `PT1500-H10-2P5G-CT-sysupgrade`
+            Firmware `pt1500-h10-sysupgrade.itb` — SHA256 `${{ env.FW_SHA256 }}`
             源码 lyq1996/rtl9617c-openwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
             基线：refactor 分支（2.5G 正解架构；网友 lyq1996 本机编译固件已实机验证 2.5G 可用）
             机型 ${{ env.MODEL }} / profile `${{ env.PROFILE }}` / DTS `${{ env.DTS }}`（上游原生，未改动）
             布局：factory(8 MiB static) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
             架构：aarch64_cortex-a53（refactor CPU_TYPE=cortex-a53）
             2.5G：HisGMII PHY + 独立 SerDes PHY + 按速切 2500BASEX/SGMII + patch 700-730（防回退断言已开）
-            配置见 Config-final.txt；校验见 sha256sums.txt
-            本轮 `publish_packages=false`，未产出同批 packages（需要时置 true 重编）。
+            校验：见本页 SHA256（artifact 仅含 sysupgrade.itb）。
+            packages 不再随固件发布；统一产出只含 sysupgrade.itb。
             ⚠️ 本次从 base 20b4cf4 切到 refactor 基线，是本机型 2.5G 的根本性修复尝试；
                依据为两固件二进制比对（见项目报告）。请刷入后接 2.5G 设备实测 link，
                读 `ethtool` / `dmesg | grep -E 'P6|serdes|hisgmii|8221'` 验证。
@@ -1429,7 +1343,7 @@ jobs:
         if: ${{ inputs.test_only }}
         uses: actions/upload-artifact@v6
         with:
-          name: rtw89-${{ matrix.board }}-config-${{ github.run_number }}
+          name: ${{ matrix.board }}-sysupgrade-config-${{ github.run_number }}
           path: Config-final.txt
           if-no-files-found: error
           retention-days: 30
@@ -1462,7 +1376,7 @@ jobs:
         working-directory: /mnt/build_wrt
         run: |
           set -o pipefail
-          LOG="$GITHUB_WORKSPACE/artifact/build.log"
+          LOG="$GITHUB_WORKSPACE/build.log"
           mkdir -p "$GITHUB_WORKSPACE/artifact"
           : > "$LOG"
           JOBS="${JOBS:-$(nproc)}"
@@ -1481,7 +1395,7 @@ jobs:
           ls -lah bin/targets/rtl9617c/generic/ 2>&1 || true
           ITB=$(ls bin/targets/rtl9617c/generic/*sysupgrade.itb 2>/dev/null | head -1)
           [ -n "$ITB" ] || { echo "ERROR: sysupgrade.itb not produced" >&2; exit 1; }
-          cp "$ITB" "$GITHUB_WORKSPACE/artifact/PT1570-rtw89-${BOARD}-sysupgrade.itb"
+          cp "$ITB" "$GITHUB_WORKSPACE/artifact/${BOARD}-sysupgrade.itb"
 
           # ---- apk repository keys: both OpenWrt snapshot and ImmortalWrt ----
           ROOT=$(ls -d build_dir/target-*/root-rtl9617c* 2>/dev/null | head -1)
@@ -1519,23 +1433,26 @@ jobs:
 
           strings "$ITB" | grep -qE 'rtw(8192xb|8852c)(_ap)?_fw.bin' \
             || echo "::warning::no rtw89 firmware string found in ITB"
-          {
-            echo "board=$BOARD"
-            echo "profile=$PROFILE"
-            echo "dts=$DTS"
-            echo "source_ref=$SOURCE_REF_INPUT"
-            echo "source_hash=$SOURCE_HASH"
-          } > "$GITHUB_WORKSPACE/artifact/BUILD_INFO.txt"
-          (cd "$GITHUB_WORKSPACE/artifact" && sha256sum *.itb > sha256sums.txt)
+          echo "FW_SHA256=$(sha256sum "$GITHUB_WORKSPACE/artifact/${BOARD}-sysupgrade.itb" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+          echo "===== artifact (sysupgrade only) ====="
           ls -lh "$GITHUB_WORKSPACE/artifact"
 
       - name: Upload firmware
         if: ${{ !inputs.test_only }}
         uses: actions/upload-artifact@v6
         with:
-          name: rtw89-${{ matrix.board }}-firmware-${{ github.run_number }}
-          path: artifact/*
+          name: ${{ matrix.board }}-sysupgrade-${{ github.run_number }}
+          path: artifact/*.itb
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload build log (always)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.board }}-sysupgrade-build-log-${{ github.run_number }}
+          path: build.log
+          if-no-files-found: warn
           retention-days: 30
 
       - name: Cache statistics
@@ -1560,11 +1477,12 @@ jobs:
         if: ${{ !inputs.test_only && inputs.create_release }}
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: rtw89-${{ matrix.board }}-${{ github.run_number }}
-          name: PT1570 rtw89 experiment (${{ matrix.board }}, ${{ github.run_number }})
-          files: artifact/*
+          tag_name: ${{ matrix.board }}-sysupgrade-${{ github.run_number }}
+          name: ${{ matrix.board }} sysupgrade (${{ github.run_number }})
+          files: artifact/*.itb
           body: |
-            EXPERIMENTAL rtw89 firmware for ${{ matrix.board }}.
+            Firmware: `${{ matrix.board }}-sysupgrade.itb` — SHA256 `${{ env.FW_SHA256 }}`
+            NOTE: experimental rtw89 firmware for ${{ matrix.board }}.
             Source ${{ env.SOURCE_REF_INPUT }} @ ${{ env.SOURCE_HASH }}.
             Profile ${{ env.PROFILE }}, DTS ${{ env.DTS }}.
             Back up factory + current firmware before flashing. Revert by reflashing known-good ITB.
