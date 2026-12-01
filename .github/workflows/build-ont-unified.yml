@@ -631,15 +631,18 @@ jobs:
                    "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
                    "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
                    "$GITHUB_WORKSPACE/scripts/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system" \
-                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"; do
+                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
+                   "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/97-pt15xx-qos-dpi-guard"; do
             [ -f "$f" ] || { echo "ERROR: 缺统一基线资产 $f" >&2; exit 1; }
           done
+          grep -q "dpi.enabled='0'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/97-pt15xx-qos-dpi-guard" \
+            || { echo "ERROR: QoS DPI 防护脚本内容不符" >&2; exit 1; }
           grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "CPU 使用率" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js"
           grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN 192.168.2.1+DHCPv4）"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN 192.168.2.1+DHCPv4/QoS DPI 防 OOM）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
