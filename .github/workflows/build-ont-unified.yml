@@ -181,7 +181,7 @@ jobs:
         run: |
           set -e
           REF="${{ inputs.source_ref }}"
-          [ -n "$REF" ] || REF='refactor'
+          [ -n "$REF" ] || REF='38b2a4a68de3bf8d251c9b2df222972714760203'
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$REF"
           cd /mnt/build_wrt
           echo "--- target (refactor 布局, rolling HEAD) ---"
