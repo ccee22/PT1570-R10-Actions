@@ -110,4 +110,14 @@ grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-d
 grep -q "network.lan.ipaddr='192.168.2.1/24'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
 echo "  OK   LAN 192.168.2.1/24 + DHCPv4 server 首启启用（三机型统一）"
 
+# ---- 8. QoS v2 DPI 防护（首启 uci-defaults，三板一致）----
+# rtl9617c-qos-v2 r9 的 DPI 引擎在启动时使 apply 进程 RSS 线性增长到
+# 数百 MB 触发 OOM（现场复现 + 11-29 OOM 日志）。首启默认关闭 DPI。
+mkdir -p "$ROOT/files/etc/uci-defaults"
+cp -f "$HERE/files-common/etc/uci-defaults/97-pt15xx-qos-dpi-guard" \
+      "$ROOT/files/etc/uci-defaults/97-pt15xx-qos-dpi-guard"
+chmod 0755 "$ROOT/files/etc/uci-defaults/97-pt15xx-qos-dpi-guard"
+grep -q "dpi.enabled='0'" "$ROOT/files/etc/uci-defaults/97-pt15xx-qos-dpi-guard"
+echo "  OK   QoS v2 DPI 首启关闭（防启动 OOM，保留 SQM/WRED；可手动恢复）"
+
 echo "COMMON_BASELINE_OK=True"
