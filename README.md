@@ -4,6 +4,8 @@
 
 维护范围：PT1570-R10（4×GE）、PT1570-H10-CU（联通 1×2.5GE + 3×GE）、PT1500-H10（电信 2.5G）。
 
+当前源码基线：`lyq1996/rtl9617c-openwrt@refactor` 滚动 HEAD（不锁 SHA）；QoS v2 由 `crysister/rtl9617c-packages` feed 的 `luci-app-rtl9617c-qos-v2` 子模块跟踪 main（r10+，已修复 OAF 括号解析导致的启动 OOM）。同步策略见 [`docs/UPSTREAM-SYNC-POLICY.md`](docs/UPSTREAM-SYNC-POLICY.md)。
+
 ## 构建通道
 
 仓库现在只有 **2 条 workflow**：
@@ -23,12 +25,17 @@
 
 常用输入：
 
-- `source_ref`：留空时用各板默认上游 commit；填了则覆盖全部所选板。
-- `test_only`：默认 `true`，只跑注入、defconfig、静态护栏并上传 `.config`。
+- `source_ref`：留空即拉 `lyq1996/rtl9617c-openwrt@refactor` 最新 HEAD；填分支或 40 位 SHA 仅用于复现/回退。
+- `test_only`：默认 `true`，只跑注入、defconfig、静态护栏并上传 `.config`；正式出包须置 `false`。
 - `create_release`：正式构建后发布 Release。
-- `publish_packages` / `packages_repo_url` / `apk_mirror_base` / `apk_repo_key_url`：仅 PT1500-H10 使用。
+- `publish_packages`：已废弃/忽略；三板 artifact/release 统一只含 sysupgrade 固件。
+- `packages_repo_url` / `apk_mirror_base` / `apk_repo_key_url`：仅 PT1500-H10 使用。
 
 U-Boot workflow 与固件入口分离：板型命名与 Release 语义不同，且 U-Boot stock 是设备专用备份。
+
+## 产物约定
+
+三板统一产出 `<board>-sysupgrade.itb`；artifact/release 只含 sysupgrade 固件，诊断附件单独命名 `<board>-sysupgrade-{config,build-log}-<run>`；固件 SHA256 写入 Release 正文。
 
 ## 目录约定
 
@@ -39,6 +46,7 @@ U-Boot workflow 与固件入口分离：板型命名与 Release 语义不同，�
 boards/pt1500-h10/            PT1500-H10 的 Config / scripts / files
 boards/pt1570-r10/            R10 的 Config / scripts / board / files
 boards/pt1570-h10-cu/         H10-CU 的 Config / scripts / board / files / firmware / patches
+scripts/wf-clone-source.sh    共享源码克隆（lyq1996/refactor 滚动 HEAD）
 scripts/wb-cache.sh           共享缓存键与时间戳归一化
 scripts/wb-build-common.sh    共享下载/准备/包闭包检查等
 uboot/stocks/<board>/         设备专用原厂 mtd0 备份
@@ -46,6 +54,22 @@ uboot/tools/                  CU / R10 灯表静态护栏
 migration/                    历史迁移检查清单与设备预检脚本
 docs/                         历史记录
 ```
+
+## 上游与致谢
+
+本仓库依赖以下上游项目，源码与版权归各上游作者所有：
+
+| 项目 | 角色 | 链接 |
+|---|---|---|
+| OpenWrt | 基础发行版与构建系统 | https://github.com/openwrt/openwrt |
+| ImmortalWrt | 25.12 源与 apk 公钥/镜像参考 | https://github.com/immortalwrt/immortalwrt |
+| `lyq1996/rtl9617c-openwrt` | 三机型当前源码基线（refactor 分支，2.5G 正解架构、WFO/DeepQ 等） | https://github.com/lyq1996/rtl9617c-openwrt |
+| `lyq1996/rtl9617c-uboot` | U-Boot / FIT 启动链来源 | https://github.com/lyq1996/rtl9617c-uboot |
+| `crysister/rtl9617c-packages` | PON / LuCI / QoS feed，`feeds update -a` 滚动跟踪 | https://github.com/crysister/rtl9617c-packages |
+| `crysister/luci-app-rtl9617c-qos-v2` | QoS v2（r10 修复 OAF 括号解析导致的启动 OOM） | https://github.com/crysister/luci-app-rtl9617c-qos-v2 |
+| `crysister/rtl9617c-immortalwrt` | 2026-12-01 历史对照基线（新版 ucode 实验），当前不再使用 | https://github.com/crysister/rtl9617c-immortalwrt |
+
+感谢 **lyq1996** 提供并持续维护 RTL9617C OpenWrt / U-Boot 主线；感谢 **crysister** 维护 rtl9617c packages feed、PON/LuCI 与 QoS v2；感谢 **oenhu** 贡献 QoS v2 r10 的 OAF 括号解析修复；同时感谢 OpenWrt / ImmortalWrt 社区。没有这些上游工作，本项目三机型固件无法成型。
 
 ## 资产归属规则
 
