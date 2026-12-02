@@ -26,7 +26,7 @@ on:
           - pt1570-h10-cu
           - pt1500-h10
       source_ref:
-        description: 'Upstream ref or SHA override (blank = pinned crysister/rtl9617c-immortalwrt master HEAD)'
+        description: 'Upstream ref or SHA override (blank = latest lyq1996/rtl9617c-openwrt@refactor HEAD, rolling)'
         required: false
         default: ''
         type: string
@@ -177,11 +177,11 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
-      - name: Clone rtl9617c-immortalwrt source
+      - name: Clone rtl9617c-openwrt source
         run: |
           set -e
           REF="${{ inputs.source_ref }}"
-          [ -n "$REF" ] || REF='38b2a4a68de3bf8d251c9b2df222972714760203'
+          [ -n "$REF" ] || REF='refactor'
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$REF"
           cd /mnt/build_wrt
           echo "--- target (refactor 布局, rolling HEAD) ---"
@@ -940,13 +940,17 @@ jobs:
           grep -q "CPU 使用率" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "::error::首页缺 CPU 使用率显示"; exit 1; }
-          # ---- ucode 运行时对齐：ImmortalWrt 新版 + QoS v2 PFC unsupported 修复 ----
-          strings "$ROOT/usr/bin/ucode" | grep -q 'libucode.so.2026' \
-            || { echo "::error::ucode 运行时过旧（需 ImmortalWrt 2026 版）"; exit 1; }
+          # ---- QoS v2 r10+：OAF 括号解析修复（消除启动阶段 RSS 暴涨 OOM）----
+          grep -q 'split_oaf_blocks' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2.uc" \
+            || { echo "::error::qos_v2.uc 缺 split_oaf_blocks（需 qos-v2 r10+）"; exit 1; }
+          grep -q 'split_oaf_blocks' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
+            || { echo "::error::qos_v2_hw.uc 缺 split_oaf_blocks（需 qos-v2 r10+）"; exit 1; }
           grep -q 'out.unsupported = true' \
             "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
             || { echo "::error::qos_v2_hw.uc 缺 PFC unsupported 修复"; exit 1; }
-          echo "  OK   ucode 运行时 + QoS v2 PFC unsupported 修复已对齐"
+          echo "  OK   QoS v2 r10+ OAF 解析修复 + PFC unsupported 已对齐"
           grep -q "lan2:'iTV',lan3:'网口3',lan4:'网口4'" \
             "$ROOT/www/luci-static/resources/view/status/include/29_ports.js" \
             || { echo "::error::端口状态页面板映射（iTV/网口3/网口4）未生效"; exit 1; }
@@ -1081,15 +1085,15 @@ jobs:
           files: artifact/*.itb
           body: |
             Firmware `pt1500-h10-sysupgrade.itb` — SHA256 `${{ env.FW_SHA256 }}`
-            源码 crysister/rtl9617c-immortalwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
-            基线：ImmortalWrt master（新版 ucode 运行时，QoS v2 DPI/硬件行为审计可用）
+            源码 lyq1996/rtl9617c-openwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
+            基线：refactor 滚动 HEAD（2.5G 正解架构；QoS v2 由 rtl9617c feed 滚动跟踪 r10+ 修复）
             机型 ${{ env.MODEL }} / profile `${{ env.PROFILE }}` / DTS `${{ env.DTS }}`（上游原生，未改动）
             布局：factory(8 MiB static) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
             架构：aarch64_cortex-a53
             2.5G：HisGMII PHY + 独立 SerDes PHY + 按速切 2500BASEX/SGMII + patch 700-730（防回退断言已开）
             校验：见本页 SHA256（artifact 仅含 sysupgrade.itb）。
             packages 不再随固件发布；统一产出只含 sysupgrade.itb。
-            本次基线对齐 ImmortalWrt/新版 ucode，恢复 QoS v2 DPI 与硬件行为审计；
+            本次基线回切 lyq1996/rtl9617c-openwrt@refactor；QoS v2 r10 修复 OAF 解析导致的启动 OOM，DPI 默认开启；
                依据为两固件二进制比对（见项目报告）。请刷入后接 2.5G 设备实测 link，
                读 `ethtool` / `dmesg | grep -E 'P6|serdes|hisgmii|8221'` 验证。
 
@@ -1138,7 +1142,7 @@ jobs:
           BOARD="${{ matrix.board }}"
           case "$BOARD" in
             pt1570-r10)
-              DEFAULT_REF='38b2a4a68de3bf8d251c9b2df222972714760203'
+              DEFAULT_REF='refactor'
               PROFILE='youhua_pt1570_r10_rtw89_exp'
               DTS='rtl9617c-pt1570-r10-rtw89'
               COMPAT='youhua,pt1570-r10-rtw89-exp'
@@ -1148,7 +1152,7 @@ jobs:
               # The old 741 DLFW / 742 thermal kernel patches are obsolete:
               # 8192XB chip ops now program AXIDMA itself and AP firmware
               # closes the old C2H/SWSI gaps.
-              DEFAULT_REF='38b2a4a68de3bf8d251c9b2df222972714760203'
+              DEFAULT_REF='refactor'
               PROFILE='youhua_pt1570_h10_cu_rtw89_exp'
               DTS='rtl9617c-pt1570-h10-cu-rtw89'
               COMPAT='youhua,pt1570-h10-cu-rtw89-exp'
@@ -1202,7 +1206,7 @@ jobs:
         run: |
           bash "$GITHUB_WORKSPACE/scripts/wf-install-deps.sh"
 
-      - name: Clone rtl9617c-immortalwrt source
+      - name: Clone rtl9617c-openwrt source
         run: |
           set -e
           bash "$GITHUB_WORKSPACE/scripts/wf-clone-source.sh" /mnt/build_wrt "$SOURCE_REF_INPUT"
@@ -1430,12 +1434,17 @@ jobs:
             || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
           grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
-          strings "$ROOT/usr/bin/ucode" | grep -q 'libucode.so.2026' \
-            || { echo "ERROR: ucode 运行时过旧（需 ImmortalWrt 2026 版）" >&2; exit 1; }
+          # ---- QoS v2 r10+：OAF 括号解析修复 ----
+          grep -q 'split_oaf_blocks' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2.uc" \
+            || { echo "ERROR: qos_v2.uc 缺 split_oaf_blocks（需 qos-v2 r10+）" >&2; exit 1; }
+          grep -q 'split_oaf_blocks' \
+            "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
+            || { echo "ERROR: qos_v2_hw.uc 缺 split_oaf_blocks（需 qos-v2 r10+）" >&2; exit 1; }
           grep -q 'out.unsupported = true' \
             "$ROOT/usr/share/ucode/rtl9617c/qos_v2_hw.uc" \
             || { echo "ERROR: qos_v2_hw.uc 缺 PFC unsupported 修复" >&2; exit 1; }
-          echo "  OK   ucode 运行时 + QoS v2 PFC unsupported 修复已对齐"
+          echo "  OK   QoS v2 r10+ OAF 解析修复 + PFC unsupported 已对齐"
           [ -s "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" ] \
             || { echo "ERROR: 镜像缺 LAN+DHCP 首启脚本" >&2; exit 1; }
           grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
