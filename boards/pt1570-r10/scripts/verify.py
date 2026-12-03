@@ -46,14 +46,16 @@ print("=== verify-r10-rtw89-exp.py (rolling refactor HEAD) ===")
 # 1) New upstream rtw89 layout: AP firmware package + mac80211 patches.
 check(os.path.isfile(os.path.join(SRC, "package/firmware/rtw89-ap-firmware/Makefile")),
       "upstream rtw89-ap-firmware package present")
-for n, name in enumerate([
-    "100-wifi-rtw89-ap-firmware-variant.patch",
-    "101-wifi-rtw89-factory-calibration.patch",
-    "102-wifi-rtw89-8852c-ap-firmware-support.patch",
-    "103-wifi-rtw89-add-8192xbe.patch",
+# 2026-12-03 refactor renamed 100/101/102/103 -> 104/105/111/121 and added
+# a WFO patch 132; accept either naming so pinned older SHAs still verify.
+for n, names in enumerate([
+    ("104-wifi-rtw89-ap-firmware-variant.patch", "100-wifi-rtw89-ap-firmware-variant.patch"),
+    ("105-wifi-rtw89-factory-calibration.patch", "101-wifi-rtw89-factory-calibration.patch"),
+    ("111-wifi-rtw89-8852c-ap-firmware-support.patch", "102-wifi-rtw89-8852c-ap-firmware-support.patch"),
+    ("121-wifi-rtw89-add-8192xbe.patch", "103-wifi-rtw89-add-8192xbe.patch"),
 ], start=1):
-    check(os.path.isfile(os.path.join(
-        SRC, "package/kernel/mac80211/patches/rtl", name)),
+    check(any(os.path.isfile(os.path.join(
+        SRC, "package/kernel/mac80211/patches/rtl", name)) for name in names),
         "mac80211 rtw89 patch %d present" % n)
 check("KernelPackage/rtw89-8192xbe" in realtek_mk,
       "realtek.mk has rtw89-8192xbe kernel package")

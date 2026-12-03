@@ -20,10 +20,23 @@ echo "assets=$ASSETS src=$SRC"
 # injected. The AP firmware closes the old C2H/SWSI gaps.
 [ -f "$DTS_DIR/rtk-taurus.dtsi" ] \
   || { echo "ERROR: rtk-taurus.dtsi missing (not refactor baseline)" >&2; exit 1; }
-[ -f "$SRC/package/kernel/mac80211/patches/rtl/100-wifi-rtw89-ap-firmware-variant.patch" ] \
+# 2026-12-03 upstream refactor renamed the rtw89 patches:
+#   100->104 ap-firmware-variant, 101->105 factory-calibration,
+#   102->111 8852c-ap-firmware-support, 103->121 add-8192xbe.
+# Accept either naming so both rolling HEAD and pinned older SHAs build.
+RTL_PATCHES="$SRC/package/kernel/mac80211/patches/rtl"
+[ -f "$RTL_PATCHES/104-wifi-rtw89-ap-firmware-variant.patch" ] \
+  || [ -f "$RTL_PATCHES/100-wifi-rtw89-ap-firmware-variant.patch" ] \
   || { echo "ERROR: rtw89 AP firmware variant patch missing (baseline too old)" >&2; exit 1; }
-[ -f "$SRC/package/kernel/mac80211/patches/rtl/103-wifi-rtw89-add-8192xbe.patch" ] \
+[ -f "$RTL_PATCHES/121-wifi-rtw89-add-8192xbe.patch" ] \
+  || [ -f "$RTL_PATCHES/103-wifi-rtw89-add-8192xbe.patch" ] \
   || { echo "ERROR: rtw89 8192XB backports patch missing (baseline too old)" >&2; exit 1; }
+# 2026-12-03: latest refactor adds WFO (WiFi HW offload) RX-path fixes --
+# multi-AP flush/IPS, offloaded RX rate, PPDU_STAT mac_id, A-MSDU checksum,
+# RCU unbind race. These target the "AP up but no RX/auth frames" symptom.
+if [ -f "$RTL_PATCHES/132-wifi-rtw89-rtl9617c-wfo.patch" ]; then
+  echo "  detected rtw89 WFO patch 132 (2026-12-03 RX-path fixes)"
+fi
 [ -f "$SRC/package/firmware/rtw89-ap-firmware/Makefile" ] \
   || { echo "ERROR: rtw89-ap-firmware package missing (baseline too old)" >&2; exit 1; }
 echo "  refactor HEAD rtw89 backports baseline verified"
