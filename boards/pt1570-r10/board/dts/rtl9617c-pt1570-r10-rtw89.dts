@@ -398,3 +398,25 @@
 	delay-reset = <134>;
 	status = "okay";
 };
+
+/* 4GE R10 面板 USB 灯 trigger-sources=&usb_port1 需要此 port label
+ * （来自网友实机验证的 pt1570-r10 DTS；缺此节点 dtc 报 phandle_references） */
+&usb_hsphy {
+	status = "okay";
+};
+
+&usb_ssphy {
+	status = "okay";
+};
+
+&usb3 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	maximum-speed = "high-speed";
+	status = "okay";
+
+	usb_port1: port@1 {
+		reg = <1>;
+		#trigger-source-cells = <0>;
+	};
+};
