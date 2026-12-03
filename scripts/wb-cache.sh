@@ -64,12 +64,11 @@ case "$CMD" in
       [ -f "$d/stdio.h" ] && HDR_OK=1
     done
     if [ "$HDR_OK" -eq 0 ]; then
-      echo "  WARNING: cached toolchain has no musl headers; dropping toolchain stamps"
-      find "$ROOT"/build_dir/toolchain-* "$ROOT"/staging_dir/toolchain-* \
-           -type f \( -name '.built' -o -name '*stamp*' -o -name '.prepared' \
-                      -o -name '.configured' -o -name '.compiled' \
-                      -o -name '.installed' \) \
-           -delete 2>/dev/null || true
+      echo "  WARNING: cached toolchain has no musl headers; rebuilding toolchain"
+      # Removing only stamps is not enough: the cached gcc source tree is
+      # already patched, so re-running patch would fail. Drop the whole
+      # toolchain build/staging dirs and let make rebuild from pristine dl/.
+      rm -rf "$ROOT"/build_dir/toolchain-* "$ROOT"/staging_dir/toolchain-*
     fi
 
     # FIX 2026-11-26: a restored toolchain cache carries the pristine
