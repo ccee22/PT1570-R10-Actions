@@ -694,11 +694,27 @@ jobs:
         if: ${{ !inputs.test_only }}
         working-directory: wrt
         run: |
-          set -e
+          set -o pipefail
           JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)
           echo "JOBS=$JOBS" >> "$GITHUB_ENV"
           echo "building toolchain with -j$JOBS"
-          make -j"$JOBS" toolchain/compile
+          LOG="$GITHUB_WORKSPACE/toolchain-build.log"
+          : > "$LOG"
+          if make -j"$JOBS" toolchain/compile 2>&1 | tee -a "$LOG"; then
+            echo "TOOLCHAIN_PARALLEL_OK=True"
+          else
+            echo "::warning::toolchain 并行构建失败，改用 -j1 V=s 重试并显示详细日志"
+            if ! make -j1 V=s toolchain/compile 2>&1 | tee -a "$LOG"; then
+              echo "::group::TOOLCHAIN BUILD FAILED - last 120 lines"
+              tail -n 120 "$LOG"
+              echo "::endgroup::"
+              grep -E 'Error [0-9]|^make.*Error [0-9]+|error:|No such file|not found|No space left|Killed|undefined reference|FATAL' "$LOG" | tail -n 8 | while IFS= read -r l; do
+                echo "::error::${l//%/%25}"
+              done
+              exit 1
+            fi
+            echo "TOOLCHAIN_SERIAL_OK=True"
+          fi
 
       - name: Save toolchain cache (early)
         if: ${{ !cancelled() && !inputs.test_only }}
@@ -1394,11 +1410,27 @@ jobs:
         if: ${{ !inputs.test_only }}
         working-directory: /mnt/build_wrt
         run: |
-          set -e
+          set -o pipefail
           JOBS=$(bash "$GITHUB_WORKSPACE/scripts/wb-cache.sh" jobs /mnt/build_wrt)
           echo "JOBS=$JOBS" >> "$GITHUB_ENV"
           echo "building toolchain with -j$JOBS"
-          make -j"$JOBS" toolchain/compile
+          LOG="$GITHUB_WORKSPACE/toolchain-build.log"
+          : > "$LOG"
+          if make -j"$JOBS" toolchain/compile 2>&1 | tee -a "$LOG"; then
+            echo "TOOLCHAIN_PARALLEL_OK=True"
+          else
+            echo "::warning::toolchain 并行构建失败，改用 -j1 V=s 重试并显示详细日志"
+            if ! make -j1 V=s toolchain/compile 2>&1 | tee -a "$LOG"; then
+              echo "::group::TOOLCHAIN BUILD FAILED - last 120 lines"
+              tail -n 120 "$LOG"
+              echo "::endgroup::"
+              grep -E 'Error [0-9]|^make.*Error [0-9]+|error:|No such file|not found|No space left|Killed|undefined reference|FATAL' "$LOG" | tail -n 8 | while IFS= read -r l; do
+                echo "::error::${l//%/%25}"
+              done
+              exit 1
+            fi
+            echo "TOOLCHAIN_SERIAL_OK=True"
+          fi
 
       - name: Save toolchain / build cache
         if: ${{ !cancelled() && !inputs.test_only }}
