@@ -1247,20 +1247,29 @@ jobs:
           # 保留 sed 作为显式 SHA 回退时的兼容层（无匹配时是 no-op）。
           sed -i 's#github.com/cryster/rtl9617c-packages.git#github.com/crysister/rtl9617c-packages.git#' feeds.conf.default
           # ---- rtw89 5G 基线硬断言（源自动手排查 2026-12-03）----
-          # 5G 弱相关上游修复：patch103 xtal_cap 顺序 / patch105 RFE54 功率上限 /
-          # patch106 WFO + 129dfa5 rx_desc_info。缺任一都会让 5G 发射功率或 RX 异常。
-          for f in \
-            100-wifi-rtw89-ap-firmware-variant.patch \
-            103-wifi-rtw89-add-8192xbe.patch \
-            105-wifi-rtw89-ap-ra-and-txpwr.patch \
-            106-wifi-rtw89-rtl9617c-wfo.patch; do
-            [ -f "package/kernel/mac80211/patches/rtl/$f" ] \
-              || { echo "::error::源码缺 rtw89 5G 关键补丁 $f（基线需 ≥ 5e9ca14240d5）"; exit 1; }
+          # 上游 2026-12-03 重排补丁名并新增 WFO RX 路径修复：
+          #   100->104 ap-firmware-variant, 103->121 add-8192xbe,
+          #   105->131 ap-ra-and-txpwr, 106->132 rtl9617c-wfo。
+          # 新旧命名都接受，滚动 HEAD 与 pin 旧 SHA 均可构建；缺任一会让 5G 功率或 RX 异常。
+          RTL_PATCHES="package/kernel/mac80211/patches/rtl"
+          for pair in \
+            "104-wifi-rtw89-ap-firmware-variant.patch:100-wifi-rtw89-ap-firmware-variant.patch" \
+            "121-wifi-rtw89-add-8192xbe.patch:103-wifi-rtw89-add-8192xbe.patch" \
+            "131-wifi-rtw89-ap-ra-and-txpwr.patch:105-wifi-rtw89-ap-ra-and-txpwr.patch" \
+            "132-wifi-rtw89-rtl9617c-wfo.patch:106-wifi-rtw89-rtl9617c-wfo.patch"; do
+            new_f="${pair%%:*}"; old_f="${pair#*:}"
+            [ -f "$RTL_PATCHES/$new_f" ] || [ -f "$RTL_PATCHES/$old_f" ] \
+              || { echo "::error::源码缺 rtw89 5G 关键补丁 $new_f/$old_f（基线需 ≥ 2026-12-03 refactor）"; exit 1; }
           done
-          grep -q 'rtw89_phy_cap_wiphy_txpwr' \
-            package/kernel/mac80211/patches/rtl/105-wifi-rtw89-ap-ra-and-txpwr.patch \
-            || { echo "::error::patch105 缺 RFE54/wiphy 功率上限修复"; exit 1; }
-          echo "  OK   rtw89 5G 基线补丁(103/105/106)齐全"
+          TXPWR_PATCH="$RTL_PATCHES/131-wifi-rtw89-ap-ra-and-txpwr.patch"
+          [ -f "$TXPWR_PATCH" ] || TXPWR_PATCH="$RTL_PATCHES/105-wifi-rtw89-ap-ra-and-txpwr.patch"
+          grep -q 'rtw89_phy_cap_wiphy_txpwr' "$TXPWR_PATCH" \
+            || { echo "::error::rfe/功率补丁缺 rtw89_phy_cap_wiphy_txpwr 修复"; exit 1; }
+          if [ -f "$RTL_PATCHES/132-wifi-rtw89-rtl9617c-wfo.patch" ] \
+             || [ -f "$RTL_PATCHES/106-wifi-rtw89-rtl9617c-wfo.patch" ]; then
+            echo "  OK   rtw89 WFO RX 路径修复补丁齐全（2026-12-03）"
+          fi
+          echo "  OK   rtw89 5G 基线补丁齐全（新 104/121/131/132 或旧 100/103/105/106）"
           echo "source: $(git rev-parse HEAD) (ref=$SOURCE_REF_INPUT)"
 
       - name: Compute build cache keys
