@@ -54,6 +54,24 @@ case "$CMD" in
                     -o -name '.compiled' -o -name '.installed' \) \
          -exec touch {} + 2>/dev/null || true
 
+    # FIX 2026-12-03 run#64: a cache saved by a failed run can carry toolchain
+    # stamps but no musl headers, so make skips header install and libgcc dies
+    # with "stdio.h: No such file or directory". Drop toolchain stamps when
+    # headers are missing so make rebuilds that component from scratch.
+    HDR_OK=0
+    for d in "$ROOT"/staging_dir/toolchain-*/aarch64-openwrt-linux-musl/include \
+             "$ROOT"/staging_dir/toolchain-*/aarch64-openwrt-linux-musl/sys-include; do
+      [ -f "$d/stdio.h" ] && HDR_OK=1
+    done
+    if [ "$HDR_OK" -eq 0 ]; then
+      echo "  WARNING: cached toolchain has no musl headers; dropping toolchain stamps"
+      find "$ROOT"/build_dir/toolchain-* "$ROOT"/staging_dir/toolchain-* \
+           -type f \( -name '.built' -o -name '*stamp*' -o -name '.prepared' \
+                      -o -name '.configured' -o -name '.compiled' \
+                      -o -name '.installed' \) \
+           -delete 2>/dev/null || true
+    fi
+
     # FIX 2026-11-26: a restored toolchain cache carries the pristine
     # toolchain/info.mk template with "GCC_VERSION=unknown". Normally
     # Host/SetToolchainInfo rewrites it during a real toolchain build, but
