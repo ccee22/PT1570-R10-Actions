@@ -1517,6 +1517,14 @@ jobs:
           grep -q "network.lan.ipaddr='192.168.2.1/24'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
             || { echo "ERROR: 镜像首启脚本未把 LAN 迁移到 192.168.2.1/24" >&2; exit 1; }
           echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + LAN 192.168.2.1 + 首页温度/CPU + DHCPv4"
+          # ---- R10 面板灯：自定义 board_name 不匹配上游 01_leds，必须带 99 脚本 ----
+          [ -s "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" ] \
+            || { echo "ERROR: 镜像缺 99-pt1570-r10-leds（R10 电源/网口灯会全灭）" >&2; exit 1; }
+          for kw in 'LED_PWR_G' "default='1'" 'LED_EPHY0' "dev='lan1'" 'LED_PPP_G' "dev='pppoe-wan'"; do
+            grep -q "$kw" "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" \
+              || { echo "ERROR: 99-pt1570-r10-leds 缺关键项 $kw" >&2; exit 1; }
+          done
+          echo "  OK   R10 面板灯 uci-defaults 已注入（电源常亮 + LAN/WAN netdev trigger）"
 
           strings "$ITB" | grep -qE 'rtw(8192xb|8852c)(_ap)?_fw.bin' \
             || echo "::warning::no rtw89 firmware string found in ITB"

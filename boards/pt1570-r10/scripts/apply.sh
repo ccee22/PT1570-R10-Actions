@@ -93,6 +93,17 @@ mkdir -p "$SRC/files/etc/config"
 cp -f "$ASSETS/files/etc/config/wireless" "$SRC/files/etc/config/wireless"
 echo "  injected wireless overlay"
 
+# --- 4b-LED) 面板灯 uci-defaults 必须随镜像下发 ---
+# R10 board_name 是 youhua,pt1570-r10-rtw89-exp，上游 board.d/01_leds
+# 只匹配 tianyi,tyfza1-2p5g，不会生成 LAN/WAN/PWR 灯 trigger。
+# 99-pt1570-r10-leds 是唯一修复，漏注入会导致电源/网口灯全灭。
+mkdir -p "$SRC/files/etc/uci-defaults"
+LED_UCI_SRC="$ASSETS/files/etc/uci-defaults/99-pt1570-r10-leds"
+[ -f "$LED_UCI_SRC" ] || { echo "ERROR: 99-pt1570-r10-leds asset missing" >&2; exit 1; }
+cp -f "$LED_UCI_SRC" "$SRC/files/etc/uci-defaults/99-pt1570-r10-leds"
+chmod 0755 "$SRC/files/etc/uci-defaults/99-pt1570-r10-leds"
+echo "  injected 99-pt1570-r10-leds (PWR on + LAN/WAN netdev triggers)"
+
 # --- 4a-2) USB VBUS 供电脚本（网友 4GE R10 实机验证） ---
 # gpio_bank3 pin4 控制 USB VBUS；缺失时 USB 口/USB 灯不工作。
 mkdir -p "$SRC/files/etc/init.d"
@@ -171,4 +182,6 @@ for triple in 'LED_PPP_G 2 GPIO_ACTIVE_LOW' \
     || { echo "ERROR: DTS 灯 $lbl 应为 gpio_bank0 $pin $pol（4GE R10 实机 pin）" >&2; exit 1; }
 done
 echo "  OK   R10 4GE 面板灯 GPIO 已核对（10 盏变更 + LOS/PON 未变）"
+[ -f "$SRC/files/etc/uci-defaults/99-pt1570-r10-leds" ] \
+  || { echo "ERROR: LED uci-defaults 未注入源树 files/etc/uci-defaults/" >&2; exit 1; }
 echo "  all injections verified"

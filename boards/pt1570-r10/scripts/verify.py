@@ -125,6 +125,15 @@ for n in range(4):
     check(("LED_EPHY%d" % n) in led and ("dev='lan%d'" % (n + 1)) in led,
           "LED script binds LED_EPHY%d to lan%d" % (n, n + 1))
 
+# The static asset check above is not enough: the 2026-12-03 build proved the
+# script existed in the repo but was never copied into <source>/files/, so the
+# image shipped with no LED fix at all. Assert the injected copy as well.
+src_led = os.path.join(SRC, "files/etc/uci-defaults/99-pt1570-r10-leds")
+check(os.path.isfile(src_led),
+      "LED uci-defaults injected into source files/ (镜像可见)")
+check(read(src_led) == led,
+      "injected LED uci-defaults matches asset content")
+
 # 6) External feed URL typo in upstream feeds.conf.default must be corrected.
 check("crysister/rtl9617c-packages.git" in feeds,
       "feed URL corrected to crysister/rtl9617c-packages.git")
