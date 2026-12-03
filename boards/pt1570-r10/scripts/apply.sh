@@ -93,6 +93,18 @@ mkdir -p "$SRC/files/etc/config"
 cp -f "$ASSETS/files/etc/config/wireless" "$SRC/files/etc/config/wireless"
 echo "  injected wireless overlay"
 
+# --- 4a-2) USB VBUS 供电脚本（网友 4GE R10 实机验证） ---
+# gpio_bank3 pin4 控制 USB VBUS；缺失时 USB 口/USB 灯不工作。
+mkdir -p "$SRC/files/etc/init.d"
+if [ -f "$ASSETS/files/etc/init.d/pt1570-usb-vbus" ]; then
+  cp -f "$ASSETS/files/etc/init.d/pt1570-usb-vbus" "$SRC/files/etc/init.d/pt1570-usb-vbus"
+  chmod 0755 "$SRC/files/etc/init.d/pt1570-usb-vbus"
+  echo "  injected pt1570-usb-vbus init.d"
+else
+  echo "ERROR: pt1570-usb-vbus asset missing" >&2
+  exit 1
+fi
+
 # --- 4b) register board in board.d so first boot creates /etc/config/network ---
 # Upstream 02_network only knows pt1500-h10-2p5g and tyfza1-2p5g. The R10
 # experimental DTS uses youhua,pt1570-r10-rtw89-exp, so without this case
@@ -142,4 +154,21 @@ grep -q 'reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>' "$DTS_DIR/rtl9617c-pt157
   || { echo "ERROR: &pcie1 reset-gpios lost after injection (2.4G WiFi invisible)" >&2; exit 1; }
 grep -q "path 'soc/f4325000.pcie" "$SRC/files/etc/config/wireless" \
   || { echo "ERROR: wireless overlay injection failed" >&2; exit 1; }
+# 灯 GPIO: 网友实机验证的 4GE R10 定义(gpio_bank0 全组)
+for triple in 'LED_PPP_G 2 GPIO_ACTIVE_LOW' \
+              'LED_PWR_G 11 GPIO_ACTIVE_HIGH' \
+              'LED_FXS 12 GPIO_ACTIVE_HIGH' \
+              'LED_EPHY0 4 GPIO_ACTIVE_LOW' \
+              'LED_EPHY1 3 GPIO_ACTIVE_LOW' \
+              'LED_EPHY2 1 GPIO_ACTIVE_LOW' \
+              'LED_EPHY3 0 GPIO_ACTIVE_LOW' \
+              'LED_WPS_G 5 GPIO_ACTIVE_HIGH' \
+              'LED_USB0 7 GPIO_ACTIVE_HIGH' \
+              'LED_USB1 6 GPIO_ACTIVE_LOW'; do
+  lbl=${triple% * *}; rest=${triple#* }; pin=${rest% *}; pol=${rest#* }
+  grep -A2 "label = \"$lbl\"" "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
+    | grep -qE "gpios = <&gpio_bank0 $pin $pol>" \
+    || { echo "ERROR: DTS 灯 $lbl 应为 gpio_bank0 $pin $pol（4GE R10 实机 pin）" >&2; exit 1; }
+done
+echo "  OK   R10 4GE 面板灯 GPIO 已核对（10 盏变更 + LOS/PON 未变）"
 echo "  all injections verified"

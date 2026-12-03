@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+// 三机型共用：luci.rtl9617c-system ubus 状态源（温度 / CPU 频率 / 负载）。
 'use strict';
 import { readfile, glob } from 'fs';
 
@@ -21,15 +22,26 @@ return {
 				let policy = '/sys/devices/system/cpu/cpufreq/policy0/';
 				let available = readfile(policy + 'scaling_available_frequencies');
 				let governor = readfile(policy + 'scaling_governor');
+				let availableGov = readfile(policy + 'scaling_available_governors');
 				let transitionError = number('/sys/bus/platform/devices/f4320200.clock-controller/transition_error');
+				let loadavg = readfile('/proc/loadavg');
+				let load1 = null;
+				if (loadavg != null) {
+					let fields = split(trim(loadavg), /\s+/);
+					if (length(fields) > 0 && match(fields[0], /^[0-9.]+$/))
+						load1 = +fields[0];
+				}
 				return {
 					temperature_mC: temperature,
+					load1: load1,
 					cpu: {
-						available_khz: available == null || !match(trim(available), /^[0-9]+(\s+[0-9]+)*$/) ? [] :
-							map(split(trim(available), /\s+/), (value) => +value),
-						current_khz: number(policy + 'cpuinfo_cur_freq'),
-						transition_error: transitionError == null ? 0 : transitionError,
-						governor: governor == null ? null : trim(governor)
+					available_khz: available == null || !match(trim(available), /^[0-9]+(\s+[0-9]+)*$/) ? [] :
+						map(split(trim(available), /\s+/), (value) => +value),
+					available_governors: availableGov == null || !match(trim(availableGov), /^[a-z_]+(\s+[a-z_]+)*$/) ? [] :
+						map(split(trim(availableGov), /\s+/), (value) => trim(value)),
+					current_khz: number(policy + 'cpuinfo_cur_freq'),
+					transition_error: transitionError == null ? 0 : transitionError,
+					governor: governor == null ? null : trim(governor)
 					}
 				};
 			}

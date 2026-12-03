@@ -65,12 +65,16 @@
 		};
 	};
 
+	/* 2026-12-03: 灯/按键 GPIO 换成网友实机验证的 4GE R10 定义
+	 * (gpio_bank0 全组)，替换原先误抄自 2.5G/H10 的 bank2/4 引脚。
+	 * trigger 仍由 99-pt1570-r10-leds 首启脚本绑定。
+	 */
 	leds {
 		compatible = "gpio-leds";
 
 		internet {
 			label = "LED_PPP_G";
-			gpios = <&gpio_bank2 7 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio_bank0 2 GPIO_ACTIVE_LOW>;
 			default-state = "off";
 		};
 		los {
@@ -83,36 +87,42 @@
 		};
 		led_power: power {
 			label = "LED_PWR_G";
-			gpios = <&gpio_bank2 6 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpio_bank0 11 GPIO_ACTIVE_HIGH>;
 			default-state = "on";
 		};
 		phone {
 			label = "LED_FXS";
-			gpios = <&gpio_bank4 11 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpio_bank0 12 GPIO_ACTIVE_HIGH>;
 		};
 		lan1 {
 			label = "LED_EPHY0";
-			gpios = <&gpio_bank0 11 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>;
 		};
 		lan2 {
 			label = "LED_EPHY1";
-			gpios = <&gpio_bank0 12 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpio_bank0 3 GPIO_ACTIVE_LOW>;
 		};
 		lan3 {
 			label = "LED_EPHY2";
-			gpios = <&gpio_bank0 3 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio_bank0 1 GPIO_ACTIVE_LOW>;
 		};
 		lan4 {
 			label = "LED_EPHY3";
-			gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>;
-		};
-		usb {
-			label = "LED_USB1";
-			gpios = <&gpio_bank0 2 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio_bank0 0 GPIO_ACTIVE_LOW>;
 		};
 		wps {
 			label = "LED_WPS_G";
-			gpios = <&gpio_bank4 12 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpio_bank0 5 GPIO_ACTIVE_HIGH>;
+		};
+		usb0 {
+			label = "LED_USB0";
+			gpios = <&gpio_bank0 7 GPIO_ACTIVE_HIGH>;
+			linux,default-trigger = "usbport";
+			trigger-sources = <&usb_port1>;
+		};
+		usb1 {
+			label = "LED_USB1";
+			gpios = <&gpio_bank0 6 GPIO_ACTIVE_LOW>;
 		};
 	};
 
@@ -125,16 +135,16 @@
 			gpios = <&gpio_bank0 8 GPIO_ACTIVE_LOW>;
 			debounce-interval = <60>;
 		};
-		wifi {
-			label = "rfkill";
-			linux,code = <KEY_RFKILL>;
-			gpios = <&gpio_bank3 3 GPIO_ACTIVE_LOW>;
-			debounce-interval = <60>;
-		};
 		led {
 			label = "led";
 			linux,code = <KEY_LIGHTS_TOGGLE>;
 			gpios = <&gpio_bank3 7 GPIO_ACTIVE_LOW>;
+			debounce-interval = <60>;
+		};
+		wifi {
+			label = "wifi";
+			linux,code = <KEY_RFKILL>;
+			gpios = <&gpio_bank3 3 GPIO_ACTIVE_LOW>;
 			debounce-interval = <60>;
 		};
 	};

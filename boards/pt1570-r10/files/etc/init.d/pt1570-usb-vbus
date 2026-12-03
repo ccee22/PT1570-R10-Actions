@@ -1,0 +1,15 @@
+#!/bin/sh /etc/rc.common
+# PT1570-R10 (4GE) USB VBUS 供电使能。
+# 来源：网友实机验证的 4GE R10 配置包（2026-12-03）。
+# gpio_bank3 pin4 控制 USB VBUS；不开则 USB 口/USB 灯不工作。
+START=99
+
+boot() {
+	grep -q "youhua,pt1570-r10" /proc/device-tree/compatible 2>/dev/null || return 0
+	BASE=$(grep -l "taurus-gpio3" /sys/class/gpio/gpiochip*/label 2>/dev/null | sed 's/.*gpiochip\([0-9]*\)\/label/\1/')
+	[ -n "$BASE" ] || return 0
+	PIN=$((BASE + 4))
+	[ -d "/sys/class/gpio/gpio${PIN}" ] || echo "$PIN" > /sys/class/gpio/export 2>/dev/null
+	echo out > /sys/class/gpio/gpio${PIN}/direction 2>/dev/null
+	echo 1 > /sys/class/gpio/gpio${PIN}/value 2>/dev/null
+}

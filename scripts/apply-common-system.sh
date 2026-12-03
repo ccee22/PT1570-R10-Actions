@@ -6,7 +6,7 @@
 #   2. NTP：cn.ntp.org.cn + ntp.fudan.edu.cn
 #   3. 双公钥：openwrt-snapshots.pem + immortalwrt-25.12.pem
 #   4. 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT + USTC OpenWrt snapshots
-#   5. LuCI 首页：CPU / PON 温度、CPU 使用率（负载估算）、CPU 频率
+#   5. LuCI 首页：CPU / PON 温度、型号统一化(网口类别/CPU频率/占用并入型号括号)
 #   6. 三机型默认 LAN 统一 192.168.2.1/24（避免与运营商光猫 192.168.1.1 冲突）
 #   7. 首启显式启用 dnsmasq DHCPv4 + 迁移历史 LAN 地址（sysupgrade 防回退）
 #   8. 编译架构：aarch64_cortex-a53（与上游 CPU_TYPE=cortex-a53 一致）
@@ -88,7 +88,7 @@ grep -q 'mirrors.pku.edu.cn/immortalwrt' "$ROOT/files/etc/apk/repositories.d/dis
 grep -q 'mirrors.ustc.edu.cn/openwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
 echo "  OK   distfeeds：北大 ImmortalWrt ×5 + USTC OpenWrt snapshots ×5（$ARCH）"
 
-# ---- 5. LuCI 首页：温度 / CPU 使用率 / CPU 频率 ----
+# ---- 5. LuCI 首页：温度 / 型号统一化(网口类别+频率+占用) ----
 mkdir -p "$ROOT/files/www/luci-static/resources/view/status/include" \
          "$ROOT/files/usr/share/rpcd/ucode"
 cp -f "$HERE/files-common/www/luci-static/resources/view/status/include/10_system.js" \
@@ -98,8 +98,13 @@ cp -f "$HERE/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system" \
 chmod 0644 "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js"
 chmod 0755 "$ROOT/files/usr/share/rpcd/ucode/luci.rtl9617c-system"
 grep -q "_('温度')" "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js"
-grep -q "_('CPU 使用率')" "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js"
-echo "  OK   LuCI 首页：温度 + CPU 使用率 + CPU 频率（共 3 项）"
+grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" \
+  "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js" \
+  || { echo "ERROR: 首页型号括号格式缺失" >&2; exit 1; }
+! grep -q "_('CPU 使用率')" \
+  "$ROOT/files/www/luci-static/resources/view/status/include/10_system.js" \
+  || { echo "ERROR: 首页不应再有独立 CPU 使用率行" >&2; exit 1; }
+echo "  OK   LuCI 首页：温度(CPU+PON) + 型号(网口类别/频率/占用)"
 
 # ---- 7. LAN 默认地址 + DHCPv4 server（首启 uci-defaults，三板一致）----
 mkdir -p "$ROOT/files/etc/uci-defaults"

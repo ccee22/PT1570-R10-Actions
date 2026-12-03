@@ -33,9 +33,15 @@ grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$CG" \
   || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
 echo "  OK   上海时区 + 双 NTP + LAN 192.168.2.1"
 
-grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
-  || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
-echo "  OK   首页温度/CPU"
+grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" \
+  "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+  || { echo "ERROR: 首页型号未显示 网口类别/频率/占用" >&2; exit 1; }
+! grep -q "_('CPU 使用率')" \
+  "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+  || { echo "ERROR: 首页仍保留独立 CPU 使用率行" >&2; exit 1; }
+grep -q 'available_governors' "$ROOT/usr/share/rpcd/ucode/luci.rtl9617c-system" \
+  || { echo "ERROR: 调频状态源缺 available_governors" >&2; exit 1; }
+echo "  OK   首页型号(网口类别/频率/占用) + 调频状态源"
 
 LD="$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp"
 [ -s "$LD" ] || { echo "ERROR: 镜像缺 LAN+DHCP 首启脚本" >&2; exit 1; }

@@ -928,18 +928,28 @@ jobs:
           grep -q 'transitionError == null ? 0 : transitionError' \
             "$ROOT/usr/share/rpcd/ucode/luci.rtl9617c-system" \
             || { echo "::error::调频状态字段兜底补丁未生效"; exit 1; }
-          grep -q 'RTL9617C UBI , ' \
+          grep -q 'available_governors' \
+            "$ROOT/usr/share/rpcd/ucode/luci.rtl9617c-system" \
+            || { echo "::error::调频状态源缺 available_governors（CPU 页面策略下拉会空）"; exit 1; }
+          grep -q 'load1' \
+            "$ROOT/usr/share/rpcd/ucode/luci.rtl9617c-system" \
+            || { echo "::error::调频状态源缺 load1（首页型号占用率会显示 —）"; exit 1; }
+          grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
-            || { echo "::error::首页型号未显示 CPU 频率（10_system.js）"; exit 1; }
+            || { echo "::error::首页型号未统一化（缺 网口类别/频率/占用 括号格式）"; exit 1; }
           grep -q "_('温度')" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "::error::首页「温度」行（CPU+PON）未生效"; exit 1; }
           grep -q "PON:'+(ponC" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "::error::首页温度行缺 PON 温度数据源"; exit 1; }
-          grep -q "CPU 使用率" \
+          ! grep -q "_('CPU 使用率')" \
             "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
-            || { echo "::error::首页缺 CPU 使用率显示"; exit 1; }
+            || { echo "::error::首页仍保留独立 CPU 使用率行（应并入型号括号）"; exit 1; }
+          [ -f "$ROOT/etc/init.d/rtl9617c-cpu" ] \
+            || { echo "::error::镜像缺 /etc/init.d/rtl9617c-cpu（调频策略无执行者）"; exit 1; }
+          grep -q 'scaling_governor' "$ROOT/etc/init.d/rtl9617c-cpu" \
+            || { echo "::error::init.d/rtl9617c-cpu 未写 scaling_governor"; exit 1; }
           # ---- QoS v2 r10+：OAF 括号解析修复（消除启动阶段 RSS 暴涨 OOM）----
           grep -q 'split_oaf_blocks' \
             "$ROOT/usr/share/ucode/rtl9617c/qos_v2.uc" \
@@ -960,9 +970,12 @@ jobs:
           grep -q 'PT1500-H10 2.5G' \
             "$ROOT/www/luci-static/resources/rtl9617c/ui.js" \
             || { echo "::error::PT1500 型号纠正补丁未生效"; exit 1; }
-          grep -q 'transition_error!=null&&next.cpu.transition_error!==0' \
+          grep -q 'transition_error!=null&&err!==0' \
             "$ROOT/www/luci-static/resources/view/system/rtl9617c-cpu.js" \
-            || { echo "::error::CPU 频率页面 null 容错补丁未生效"; exit 1; }
+            || { echo "::error::CPU 调频页面 null 容错补丁未生效"; exit 1; }
+          grep -q "option(form.ListValue,'governor'" \
+            "$ROOT/www/luci-static/resources/view/system/rtl9617c-cpu.js" \
+            || { echo "::error::CPU 页面缺 governor 策略下拉（动态调频模型未生效）"; exit 1; }
           # 2.5G 灯：上游 refactor 已从驱动层根治（标准 color/function binding + 极性修复），
           # board.d/01_leds 原生用 netdev trigger 绑 lan1，link+收发闪烁开箱即用。
           # 因此不再注入任何自定义 blink 守护脚本（会覆盖上游 netdev trigger）。
@@ -1214,6 +1227,21 @@ jobs:
           # 老基线 feeds.conf.default 曾把 crysister 拼成 cryster；
           # 保留 sed 作为显式 SHA 回退时的兼容层（无匹配时是 no-op）。
           sed -i 's#github.com/cryster/rtl9617c-packages.git#github.com/crysister/rtl9617c-packages.git#' feeds.conf.default
+          # ---- rtw89 5G 基线硬断言（源自动手排查 2026-12-03）----
+          # 5G 弱相关上游修复：patch103 xtal_cap 顺序 / patch105 RFE54 功率上限 /
+          # patch106 WFO + 129dfa5 rx_desc_info。缺任一都会让 5G 发射功率或 RX 异常。
+          for f in \
+            100-wifi-rtw89-ap-firmware-variant.patch \
+            103-wifi-rtw89-add-8192xbe.patch \
+            105-wifi-rtw89-ap-ra-and-txpwr.patch \
+            106-wifi-rtw89-rtl9617c-wfo.patch; do
+            [ -f "package/kernel/mac80211/patches/rtl/$f" ] \
+              || { echo "::error::源码缺 rtw89 5G 关键补丁 $f（基线需 ≥ 5e9ca14240d5）"; exit 1; }
+          done
+          grep -q 'rtw89_phy_cap_wiphy_txpwr' \
+            package/kernel/mac80211/patches/rtl/105-wifi-rtw89-ap-ra-and-txpwr.patch \
+            || { echo "::error::patch105 缺 RFE54/wiphy 功率上限修复"; exit 1; }
+          echo "  OK   rtw89 5G 基线补丁(103/105/106)齐全"
           echo "source: $(git rev-parse HEAD) (ref=$SOURCE_REF_INPUT)"
 
       - name: Compute build cache keys
@@ -1290,7 +1318,7 @@ jobs:
                      rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd \
                      fitblk tailscale kmod-rtw89-pci kmod-rtw89-8852ce \
                      kmod-rtw89-8192xbe rtl8852ce-ap-firmware \
-                     rtl8192xbe-ap-firmware luci-app-rtl9617c-qos-v2 \
+                     rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
