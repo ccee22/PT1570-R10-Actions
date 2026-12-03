@@ -206,7 +206,7 @@ jobs:
 
       - name: Restore toolchain cache
         if: ${{ !inputs.test_only }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             /mnt/build_wrt/staging_dir/host
@@ -218,7 +218,7 @@ jobs:
 
       - name: Restore dl cache
         if: ${{ !inputs.test_only }}
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: /mnt/build_wrt/dl
           key: ${{ steps.cachekeys.outputs.DL_KEY }}
@@ -718,7 +718,7 @@ jobs:
 
       - name: Save toolchain cache (early)
         if: ${{ !cancelled() && !inputs.test_only }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             /mnt/build_wrt/staging_dir/host
@@ -1142,7 +1142,7 @@ jobs:
 
       - name: Save dl cache
         if: ${{ !cancelled() && !inputs.test_only }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /mnt/build_wrt/dl
           key: ${{ steps.cachekeys.outputs.DL_KEY }}-${{ github.run_id }}
@@ -1282,7 +1282,7 @@ jobs:
 
       - name: Restore toolchain / build cache
         id: restore_build_cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             /mnt/build_wrt/build_dir/toolchain-*
@@ -1297,7 +1297,7 @@ jobs:
 
       - name: Restore ccache
         id: restore_ccache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /mnt/build_wrt/.ccache
           key: ${{ steps.cachekeys.outputs.CCACHE_KEY }}-${{ github.run_id }}
@@ -1306,7 +1306,7 @@ jobs:
 
       - name: Restore dl cache
         id: restore_dl
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /mnt/build_wrt/dl
           key: ${{ steps.cachekeys.outputs.DL_KEY }}
@@ -1443,7 +1443,7 @@ jobs:
 
       - name: Save toolchain / build cache
         if: ${{ !cancelled() && !inputs.test_only }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             /mnt/build_wrt/build_dir/toolchain-*
@@ -1526,17 +1526,27 @@ jobs:
           grep -q "network.lan.ipaddr='192.168.2.1/24'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
             || { echo "ERROR: 镜像首启脚本未把 LAN 迁移到 192.168.2.1/24" >&2; exit 1; }
           echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + LAN 192.168.2.1 + 首页温度/CPU + DHCPv4"
-          # ---- R10 面板灯：自定义 board_name 不匹配上游 01_leds，必须带 99 脚本 ----
-          [ -s "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" ] \
-            || { echo "ERROR: 镜像缺 99-pt1570-r10-leds（R10 电源/网口灯会全灭）" >&2; exit 1; }
-          for kw in 'LED_PWR_G' "default='1'" 'LED_EPHY0' "dev='lan1'" 'LED_PPP_G' "dev='pppoe-wan'"; do
-            grep -q "$kw" "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" \
-              || { echo "ERROR: 99-pt1570-r10-leds 缺关键项 $kw" >&2; exit 1; }
-          done
-          echo "  OK   R10 面板灯 uci-defaults 已注入（电源常亮 + LAN/WAN netdev trigger）"
+          # ---- R10 面板灯：仅 R10 需要；自定义 board_name 不匹配上游 01_leds ----
+          # 2026-12-03 run#60：此断言曾无条件套到 H10-CU，导致固件已成功产出却误判失败。
+          if [ "$BOARD" = "pt1570-r10" ]; then
+            [ -s "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" ] \
+              || { echo "ERROR: 镜像缺 99-pt1570-r10-leds（R10 电源/网口灯会全灭）" >&2; exit 1; }
+            for kw in 'LED_PWR_G' "default='1'" 'LED_EPHY0' "dev='lan1'" 'LED_PPP_G' "dev='pppoe-wan'"; do
+              grep -q "$kw" "$ROOT/etc/uci-defaults/99-pt1570-r10-leds" \
+                || { echo "ERROR: 99-pt1570-r10-leds 缺关键项 $kw" >&2; exit 1; }
+            done
+            echo "  OK   R10 面板灯 uci-defaults 已注入（电源常亮 + LAN/WAN netdev trigger）"
+          else
+            echo "  OK   $BOARD 非 R10：跳过 R10 面板灯断言"
+          fi
 
-          strings "$ITB" | grep -qE 'rtw(8192xb|8852c)(_ap)?_fw.bin' \
-            || echo "::warning::no rtw89 firmware string found in ITB"
+          # FIT 中的 squashfs 经过压缩，strings 扫不到固件文件名（run#60 R10 误报）；
+          # 直接检查 rootfs 目录才是可靠断言。
+          for fw in rtw8852c_ap_fw.bin rtw8192xb_ap_fw.bin; do
+            [ -s "$ROOT/lib/firmware/rtw89/$fw" ] \
+              || { echo "ERROR: 镜像缺 rtw89 AP 固件 $fw" >&2; exit 1; }
+            echo "  OK   镜像 rtw89 固件: $fw"
+          done
           echo "FW_SHA256=$(sha256sum "$GITHUB_WORKSPACE/artifact/${BOARD}-sysupgrade.itb" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "===== artifact (sysupgrade only) ====="
           ls -lh "$GITHUB_WORKSPACE/artifact"
@@ -1565,14 +1575,14 @@ jobs:
 
       - name: Save ccache
         if: ${{ !cancelled() && !inputs.test_only }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /mnt/build_wrt/.ccache
           key: ${{ steps.cachekeys.outputs.CCACHE_KEY }}-${{ github.run_id }}
 
       - name: Save dl cache
         if: ${{ !cancelled() && !inputs.test_only }}
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /mnt/build_wrt/dl
           key: ${{ steps.cachekeys.outputs.DL_KEY }}-${{ github.run_id }}

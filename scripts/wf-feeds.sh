@@ -24,6 +24,12 @@ trap '
 
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
+echo "STEP: drop unused feeds (video/kenzok8)"
+# PT15xx profiles never use video/kenzok8 packages. Keeping them made
+# `make defconfig` emit recursive-dependency errors from qt5/qt6/openwrt-fttr
+# on every build (run#60). Disable before install and remove their checkouts.
+sed -i 's|^src-git video |#src-git video |; s|^src-git kenzok8 |#src-git kenzok8 |' feeds.conf.default
+rm -rf feeds/video feeds/kenzok8
 echo "STEP: feeds install -a"
 ./scripts/feeds install -a
 echo "STEP: fix feed file permissions"
