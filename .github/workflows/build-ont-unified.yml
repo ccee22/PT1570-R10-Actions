@@ -336,7 +336,7 @@ jobs:
           rm -f .config
           cat "$GITHUB_WORKSPACE/boards/pt1500-h10/Config.txt" >> .config
           bash "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/configure.sh"
-          # 三机型统一基线：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与 CPU 使用率
+          # 三机型统一基线：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与型号内 CPU 占用
           bash "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" /mnt/build_wrt
 
           # uboot-envtools 的 host fw_printenv 在此 target 会挂，必须保持关闭
@@ -637,9 +637,12 @@ jobs:
           grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
-          grep -q "CPU 使用率" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js"
+          grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "ERROR: 首页型号未统一化（缺 网口类别/频率/占用 括号格式）" >&2; exit 1; }
+          ! grep -q "_('CPU 使用率')" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "ERROR: 首页仍保留独立 CPU 使用率行（应并入型号括号）" >&2; exit 1; }
           grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+CPU/LAN 192.168.2.1+DHCPv4）"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+型号括号CPU/LAN 192.168.2.1+DHCPv4）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
@@ -1299,7 +1302,7 @@ jobs:
       - name: Apply common PT15xx baseline
         working-directory: /mnt/build_wrt
         run: |
-          # 三机型统一：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与 CPU 使用率
+          # 三机型统一：时区/NTP/双公钥/国内双镜像源/LuCI 首页温度与型号内 CPU 占用
           bash "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" /mnt/build_wrt
 
       - name: Configure
@@ -1460,8 +1463,10 @@ jobs:
             || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
           grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
-          grep -q "CPU 使用率" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
-            || { echo "ERROR: 首页缺 CPU 使用率" >&2; exit 1; }
+          grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "ERROR: 首页型号未统一化（缺 网口类别/频率/占用 括号格式）" >&2; exit 1; }
+          ! grep -q "_('CPU 使用率')" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
+            || { echo "ERROR: 首页仍保留独立 CPU 使用率行（应并入型号括号）" >&2; exit 1; }
           # ---- QoS v2 r10+：OAF 括号解析修复 ----
           grep -q 'split_oaf_blocks' \
             "$ROOT/usr/share/ucode/rtl9617c/qos_v2.uc" \
