@@ -24,12 +24,26 @@ trap '
 
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
-echo "STEP: drop unused feeds (video/kenzok8)"
-# PT15xx profiles never use video/kenzok8 packages. Keeping them made
-# `make defconfig` emit recursive-dependency errors from qt5/qt6/openwrt-fttr
-# on every build (run#60). Disable before install and remove their checkouts.
-sed -i 's|^src-git video |#src-git video |; s|^src-git kenzok8 |#src-git kenzok8 |' feeds.conf.default
-rm -rf feeds/video feeds/kenzok8
+echo "STEP: drop unused video feed"
+# PT15xx profiles never use the video feed. Keeping it made `make defconfig`
+# emit qt5/qt6 recursive-dependency errors on every build (run#60).
+# kenzok8 must stay: luci-theme-argon is required by all three profiles.
+sed -i 's|^src-git video |#src-git video |' feeds.conf.default
+rm -rf feeds/video
+echo "STEP: break openwrt-fttr Kconfig recursion"
+# feeds/rtl9617c/openwrt-fttr declares config symbols that depend on
+# PACKAGE_openwrt-fttr while the package DEPENDS on those same symbols.
+# Drop the two conditional kmod/ip-full terms so defconfig stops reporting
+# recursive dependencies; the FTTR package itself is not selected by PT15xx.
+FTTR_MK="feeds/rtl9617c/openwrt-fttr/fttr/Makefile"
+if [ -f "$FTTR_MK" ]; then
+  sed -i \
+    -e 's|+FTTR_PLATFORM_FIBERHOME_AN4475_G2:kmod-fiberhome-fsl ||g' \
+    -e 's|+FTTR_PLATFORM_FIBERHOME_AN4475_G2:ip-full ||g' \
+    "$FTTR_MK"
+else
+  echo "::warning::openwrt-fttr Makefile not found; skip recursion fixup"
+fi
 echo "STEP: feeds install -a"
 ./scripts/feeds install -a
 echo "STEP: fix feed file permissions"
