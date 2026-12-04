@@ -1,11 +1,10 @@
 #!/bin/sh
-# PT15xx 三机型首启统一：LAN 默认 192.168.2.1/24 + 显式启用 dnsmasq DHCPv4。
+# PT15xx 三机型首启统一：LAN 默认 192.168.1.1/24 + 显式启用 dnsmasq DHCPv4。
 #
-# 1) LAN 地址：三机型统一 192.168.2.1/24，避免与运营商自带光猫的
-#    192.168.1.1 冲突（用户 2026-11-29 指定）。config_generate 已在编译期
-#    把出厂默认改为 192.168.2.1；本脚本负责已刷机/保留配置升级的用户——
-#    sysupgrade 保留 /etc/config/network 时旧值 192.168.1.1 会留存，这里把它
-#    迁移到 192.168.2.1/24。用户自定义且已带掩码的地址一律不动。
+# 1) LAN 地址：2026-12-04 用户指定改回默认 192.168.1.1/24。config_generate
+#    编译期已把出厂默认改为 192.168.1.1；本脚本负责已刷机/保留配置升级的用户——
+#    sysupgrade 保留 /etc/config/network 时旧值 192.168.2.1 / 192.168.18.1 会留存，
+#    这里把它迁移到 192.168.1.1/24。用户自定义且已带掩码的地址一律不动。
 #    不带掩码的 ipaddr 会被 netifd 按 /32 配到 br-lan，dnsmasq 算不出地址池、
 #    DHCPv4 完全不响应，所以必须显式带 /24。
 # 2) DHCPv4：上游 /etc/config/dhcp 的 dhcp.lan 没有 dhcpv4 选项，新版 dnsmasq
@@ -14,12 +13,12 @@
 #
 # 本脚本在首次启动时执行一次（uci-defaults 机制执行后自删）。
 
-# ---- 1. LAN 默认地址（三机型统一 192.168.2.1/24）----
+# ---- 1. LAN 默认地址（三机型统一 192.168.1.1/24）----
 [ -f /etc/config/network ] && {
   lan_ip=$(uci -q get network.lan.ipaddr)
   case "$lan_ip" in
     ''|192.168.1.1|192.168.1.1/24|192.168.2.1|192.168.2.1/24|192.168.18.1|192.168.18.1/24)
-      uci -q set network.lan.ipaddr='192.168.2.1/24'
+      uci -q set network.lan.ipaddr='192.168.1.1/24'
       uci -q commit network ;;
     */*) : ;;                                  # 已带掩码（含用户自定义），不动
     *)   uci -q set network.lan.ipaddr="$lan_ip/24"; uci -q commit network ;;

@@ -1,3 +1,7 @@
+> 2026-12-04 更新：上游 U-Boot defconfig 已把 `CONFIG_RTK_FACTORY_SIZE` 设为
+> `0x10000`（64 KiB），当前 `factory` 卷以 64 KiB 为准。下文 8 MiB 数据为
+> 2026-11-09 旧 U-Boot / 旧设备实测记录，仅供参考。
+
 # PT1570 → 统一 UBI 方案 迁移检查清单（执行前必读）
 
 > **本文件是方案与检查表，不是已执行的操作。** 迁移会擦掉 `ubi_device` 整片，

@@ -487,20 +487,20 @@ jobs:
           fi
           echo "  OK   2.5G 架构：HisGMII + SerDes PHY + 2500base-x + $NI_MARK 齐全"
 
-          # 三机型默认 LAN 统一 192.168.2.1/24（避免与运营商光猫 192.168.1.1 冲突）
-          grep -qF 'WRT_IP="${WRT_IP:-192.168.2.1}"' \
+          # 三机型默认 LAN 统一 192.168.1.1/24（2026-12-04 用户指定改回默认）
+          grep -qF 'WRT_IP="${WRT_IP:-192.168.1.1}"' \
             "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/configure.sh" \
-            || { echo "ERROR: boards/pt1500-h10/scripts/configure.sh 默认 IP 不是 192.168.2.1" >&2; exit 1; }
-          grep -qF "uci -q set network.lan.ipaddr='192.168.2.1/24'" \
+            || { echo "ERROR: boards/pt1500-h10/scripts/configure.sh 默认 IP 不是 192.168.1.1" >&2; exit 1; }
+          grep -qF "uci -q set network.lan.ipaddr='192.168.1.1/24'" \
             "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default" \
-            || { echo "ERROR: H10 首启脚本未把 LAN 设为 192.168.2.1/24" >&2; exit 1; }
-          grep -qF "ipad=\${ipaddr:-\"192.168.2.1\"}" \
+            || { echo "ERROR: H10 首启脚本未把 LAN 设为 192.168.1.1/24" >&2; exit 1; }
+          grep -qF "ipad=\${ipaddr:-\"192.168.1.1\"}" \
             "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
-            || { echo "ERROR: 公共基线未把 config_generate 默认 LAN 改为 192.168.2.1（三机型统一）" >&2; exit 1; }
-          grep -qF "network.lan.ipaddr='192.168.2.1/24'" \
+            || { echo "ERROR: 公共基线未把 config_generate 默认 LAN 改为 192.168.1.1（三机型统一）" >&2; exit 1; }
+          grep -qF "network.lan.ipaddr='192.168.1.1/24'" \
             "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
-            || { echo "ERROR: 公共首启脚本未把 LAN 迁移到 192.168.2.1/24" >&2; exit 1; }
-          echo "  OK   三机型默认 LAN 统一 192.168.2.1/24（config_generate + 首启迁移 + H10 双重兜底）"
+            || { echo "ERROR: 公共首启脚本未把 LAN 迁移到 192.168.1.1/24" >&2; exit 1; }
+          echo "  OK   三机型默认 LAN 统一 192.168.1.1/24（config_generate + 首启迁移 + H10 双重兜底）"
 
           # refactor 首启脚本在 package/rtl9617c 下（rtl9617c-* 命名），
           # 且绝不能混入 R10 的 99-pt1570-fit / 95-pt1570-wan-default。
@@ -614,17 +614,17 @@ jobs:
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default"; do
             [ -f "$f" ] || { echo "ERROR: 缺资产 $f" >&2; exit 1; }
           done
-          grep -q "network.lan.ipaddr='192.168.2.1/24'" \
+          grep -q "network.lan.ipaddr='192.168.1.1/24'" \
             "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default" \
-            || { echo "ERROR: H10 LAN 不是 192.168.2.1/24" >&2; exit 1; }
-          echo "  OK   H10 资产齐全（LAN=192.168.2.1/24）"
-          echo "=== 1a. 三机型默认 LAN 统一 192.168.2.1 ==="
-          grep -qF '192.168.2.1' "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
-            || { echo "ERROR: 公共基线缺统一默认 LAN 192.168.2.1" >&2; exit 1; }
-          grep -qF "network.lan.ipaddr='192.168.2.1/24'" \
+            || { echo "ERROR: H10 LAN 不是 192.168.1.1/24" >&2; exit 1; }
+          echo "  OK   H10 资产齐全（LAN=192.168.1.1/24）"
+          echo "=== 1a. 三机型默认 LAN 统一 192.168.1.1 ==="
+          grep -qF '192.168.1.1' "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
+            || { echo "ERROR: 公共基线缺统一默认 LAN 192.168.1.1" >&2; exit 1; }
+          grep -qF "network.lan.ipaddr='192.168.1.1/24'" \
             "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
-            || { echo "ERROR: 公共首启脚本缺 LAN 192.168.2.1/24 迁移" >&2; exit 1; }
-          echo "  OK   三机型统一 LAN=192.168.2.1（config_generate + 首启迁移）"
+            || { echo "ERROR: 公共首启脚本缺 LAN 192.168.1.1/24 迁移" >&2; exit 1; }
+          echo "  OK   三机型统一 LAN=192.168.1.1（config_generate + 首启迁移）"
           echo "=== 1b. 三机型统一基线资产 ==="
           for f in "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
                    "$GITHUB_WORKSPACE/scripts/apk-keys/openwrt-snapshots.pem" \
@@ -642,7 +642,7 @@ jobs:
           ! grep -q "_('CPU 使用率')" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页仍保留独立 CPU 使用率行（应并入型号括号）" >&2; exit 1; }
           grep -q "dhcp.lan.dhcpv4='server'" "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"
-          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+型号括号CPU/LAN 192.168.2.1+DHCPv4）"
+          echo "  OK   统一基线资产（双公钥/双镜像源/上海时区/双 NTP/首页温度+型号括号CPU/LAN 192.168.1.1+DHCPv4）"
           echo "=== 2. H10-only 结构 ==="
           LINE=$(grep -E '^[[:space:]]*board: \[' "$WF" | tr -d '[:space:]')
           [ "$LINE" = "board:[h10]" ] || { echo "ERROR: matrix 不是 [h10]: '$LINE'" >&2; exit 1; }
@@ -827,11 +827,11 @@ jobs:
             || { echo "::error::config_generate 缺 cn.ntp.org.cn"; exit 1; }
           grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$CG" \
             || { echo "::error::config_generate 缺 ntp.fudan.edu.cn"; exit 1; }
-          grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$CG" \
-            || { echo "::error::config_generate 默认 LAN IP 不是 192.168.2.1"; exit 1; }
+          grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$CG" \
+            || { echo "::error::config_generate 默认 LAN IP 不是 192.168.1.1"; exit 1; }
           [ -s "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" ] \
             || { echo "::error::镜像缺 LAN+DHCP 首启脚本 98-pt15xx-lan-dhcp"; exit 1; }
-          echo "TZ_NTP_LAN_OK=True Asia/Shanghai + cn.ntp.org.cn + ntp.fudan.edu.cn + LAN 192.168.2.1"
+          echo "TZ_NTP_LAN_OK=True Asia/Shanghai + cn.ntp.org.cn + ntp.fudan.edu.cn + LAN 192.168.1.1"
 
           # ---- sysupgrade 机型校验（refactor 标准 fit_do_upgrade）----
           # refactor 无 pt1500-fip.sh 覆盖脚本，升级走 platform.sh 的 fit_do_upgrade；
@@ -1120,7 +1120,7 @@ jobs:
             源码 lyq1996/rtl9617c-openwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
             基线：refactor 滚动 HEAD（2.5G 正解架构；QoS v2 由 rtl9617c feed 滚动跟踪 r10+ 修复）
             机型 ${{ env.MODEL }} / profile `${{ env.PROFILE }}` / DTS `${{ env.DTS }}`（上游原生，未改动）
-            布局：factory(8 MiB static) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
+            布局：factory(64 KiB，上游 CONFIG_RTK_FACTORY_SIZE=0x10000) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
             架构：aarch64_cortex-a53
             2.5G：HisGMII PHY + 独立 SerDes PHY + 按速切 2500BASEX/SGMII + patch 700-730（防回退断言已开）
             校验：见本页 SHA256（artifact 仅含 sysupgrade.itb）。
@@ -1130,12 +1130,12 @@ jobs:
                读 `ethtool` / `dmesg | grep -E 'P6|serdes|hisgmii|8221'` 验证。
 
             ⚠️ 仅适用于 PT1500-H10 2.5G（youhua,pt1500-h10-2p5g），无 WiFi。
-            ⚠️ 刷机前必须已完成：U-Boot Web failsafe 里「重建 UBI」+ 导入 8 MiB factory 镜像。
-               本机 U-Boot 为 2026-11-10 版（`3a70971`），factory 卷定义是 8 MiB；
-               64 KiB 产物是新版 U-Boot 布局，刷进去会被恢复页拒绝。
-            ⚠️ factory 卷已实机写入并读回逐字节校验通过，刷机时无需再动 factory。
+            ⚠️ 上游 U-Boot 当前 factory 卷为 64 KiB（defconfig CONFIG_RTK_FACTORY_SIZE=0x10000）；
+               旧版 8 MiB factory 属于 2026-11-10 前布局，请按当前 U-Boot/恢复页实际卷大小导入对应镜像。
+            ⚠️ 刷机前必须在 U-Boot Web failsafe 里完成「重建 UBI」，并导入与当前 U-Boot 匹配的 factory 数据。
+            ⚠️ factory 为设备专属数据，严禁跨机复制。
             ⚠️ 本固件 bootargs 不含 root=，挂根由内核 MTD_ROOTFS_ROOT_DEV + fitblk 驱动自设 ROOT_DEV 完成。
-            ⚠️ 三机型默认 LAN 统一 192.168.2.1/24（旧 192.168.1.1/18.1 自动迁移，避免与运营商光猫 192.168.1.1 冲突）；默认 WAN = pon0.1101（XGPON VLAN 1101）PPPoE，
+            ⚠️ 三机型默认 LAN 统一 192.168.1.1/24（2026-12-04 用户指定改回默认；历史 192.168.2.1/18.1 自动迁移）；默认 WAN = pon0.1101（XGPON VLAN 1101）PPPoE，
                PON 转发引擎默认打开（pon.pon.offload=1 + flow_offloading_hw=1），
                底层 VLAN 口 MTU 1500。宽带账号需自行填写。
 
@@ -1270,6 +1270,18 @@ jobs:
             echo "  OK   rtw89 WFO RX 路径修复补丁齐全（2026-12-03）"
           fi
           echo "  OK   rtw89 5G 基线补丁齐全（新 104/121/131/132 或旧 100/103/105/106）"
+          # ---- WiFi 默认：型号+频段 SSID / 开放网络 ----
+          WF_R10="$GITHUB_WORKSPACE/boards/pt1570-r10/files/etc/config/wireless"
+          WF_CU="$GITHUB_WORKSPACE/boards/pt1570-h10-cu/files/etc/config/wireless"
+          for f in "$WF_R10" "$WF_CU"; do
+            [ -s "$f" ] || { echo "::error::缺 WiFi 默认配置 $f"; exit 1; }
+            grep -qE "^[[:space:]]*option ssid 'PT1570-[A-Za-z0-9-]+-(5G|2\\.4G)'$" "$f" \
+              || { echo "::error::$f SSID 未按 型号+频段 命名"; exit 1; }
+            enc_n=$(grep -c "option encryption 'none'" "$f" || true)
+            [ "$enc_n" -ge 2 ] || { echo "::error::$f 默认 WiFi 不是不加密"; exit 1; }
+            ! grep -q "option key" "$f" || { echo "::error::$f 不应残留 option key"; exit 1; }
+          done
+          echo "  OK   R10/H10-CU WiFi：SSID=型号+频段，默认不加密"
           echo "source: $(git rev-parse HEAD) (ref=$SOURCE_REF_INPUT)"
 
       - name: Compute build cache keys
@@ -1502,8 +1514,8 @@ jobs:
             || { echo "ERROR: 镜像缺 cn.ntp.org.cn" >&2; exit 1; }
           grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
-          grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$ROOT/bin/config_generate" \
-            || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
+          grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$ROOT/bin/config_generate" \
+            || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.1.1（三机型统一）" >&2; exit 1; }
           grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页型号未统一化（缺 网口类别/频率/占用 括号格式）" >&2; exit 1; }
           ! grep -q "_('CPU 使用率')" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
@@ -1523,9 +1535,9 @@ jobs:
             || { echo "ERROR: 镜像缺 LAN+DHCP 首启脚本" >&2; exit 1; }
           grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
             || { echo "ERROR: 镜像未启用 DHCPv4 server" >&2; exit 1; }
-          grep -q "network.lan.ipaddr='192.168.2.1/24'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
-            || { echo "ERROR: 镜像首启脚本未把 LAN 迁移到 192.168.2.1/24" >&2; exit 1; }
-          echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + LAN 192.168.2.1 + 首页温度/CPU + DHCPv4"
+          grep -q "network.lan.ipaddr='192.168.1.1/24'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
+            || { echo "ERROR: 镜像首启脚本未把 LAN 迁移到 192.168.1.1/24" >&2; exit 1; }
+          echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + LAN 192.168.1.1 + 首页温度/CPU + DHCPv4"
           # ---- R10 面板灯：仅 R10 需要；自定义 board_name 不匹配上游 01_leds ----
           # 2026-12-03 run#60：此断言曾无条件套到 H10-CU，导致固件已成功产出却误判失败。
           if [ "$BOARD" = "pt1570-r10" ]; then
@@ -1547,6 +1559,16 @@ jobs:
               || { echo "ERROR: 镜像缺 rtw89 AP 固件 $fw" >&2; exit 1; }
             echo "  OK   镜像 rtw89 固件: $fw"
           done
+          # ---- 镜像 WiFi 默认断言（型号+频段 SSID / 开放网络）----
+          WF="$ROOT/etc/config/wireless"
+          if [ -s "$WF" ]; then
+            grep -qE "^[[:space:]]*option ssid 'PT1570-[A-Za-z0-9-]+-(5G|2\\.4G)'$" "$WF" \
+              || { echo "ERROR: 镜像 WiFi SSID 未按 型号+频段 命名" >&2; exit 1; }
+            enc_n=$(grep -c "option encryption 'none'" "$WF" || true)
+            [ "$enc_n" -ge 2 ] || { echo "ERROR: 镜像 WiFi 默认未设为不加密" >&2; exit 1; }
+            ! grep -q "option key" "$WF" || { echo "ERROR: 镜像 WiFi 不应残留 option key" >&2; exit 1; }
+            echo "  OK   镜像 WiFi：SSID=型号+频段 / 默认不加密"
+          fi
           echo "FW_SHA256=$(sha256sum "$GITHUB_WORKSPACE/artifact/${BOARD}-sysupgrade.itb" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "===== artifact (sysupgrade only) ====="
           ls -lh "$GITHUB_WORKSPACE/artifact"

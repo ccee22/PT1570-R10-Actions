@@ -7,7 +7,7 @@
 #   3. 双公钥：openwrt-snapshots.pem + immortalwrt-25.12.pem
 #   4. 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT + USTC OpenWrt snapshots
 #   5. LuCI 首页：CPU / PON 温度、型号统一化(网口类别/CPU频率/占用并入型号括号)
-#   6. 三机型默认 LAN 统一 192.168.2.1/24（避免与运营商光猫 192.168.1.1 冲突）
+#   6. 三机型默认 LAN 统一 192.168.1.1/24（2026-12-04 用户指定改回默认）
 #   7. 首启显式启用 dnsmasq DHCPv4 + 迁移历史 LAN 地址（sysupgrade 防回退）
 #   8. 编译架构：aarch64_cortex-a53（与上游 CPU_TYPE=cortex-a53 一致）
 #
@@ -50,14 +50,14 @@ grep -q "add_list system.ntp.server='$NTP1'" "$CFG"
 grep -q "add_list system.ntp.server='$NTP2'" "$CFG"
 echo "  OK   timezone=Asia/Shanghai  NTP=$NTP1 + $NTP2"
 
-# ---- 2b. 三机型默认 LAN 统一 192.168.2.1（避免与运营商光猫 192.168.1.1 冲突）----
-# config_generate 决定首次启动生成的 /etc/config/network 默认 LAN IP；
-# 上游默认 192.168.1.1，与运营商光猫冲突。这里统一改成 192.168.2.1。
-# 已刷机用户由首启 uci-defaults（98-pt15xx-lan-dhcp）迁移旧地址兜底。
-sed -i 's/192\.168\.[0-9]*\.[0-9]*/192.168.2.1/g' "$CFG"
-grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$CFG" \
-  || { echo "ERROR: config_generate 默认 LAN IP 不是 192.168.2.1" >&2; exit 1; }
-echo "  OK   config_generate 默认 LAN IP=192.168.2.1（三机型统一）"
+# ---- 2b. 三机型默认 LAN 统一 192.168.1.1/24（2026-12-04 用户指定）----
+# config_generate 决定首次启动生成的 /etc/config/network 默认 LAN IP。
+# 用户要求改回默认 192.168.1.1；历史 192.168.2.1 / 192.168.18.1 由首启
+# uci-defaults（98-pt15xx-lan-dhcp）迁移，这里显式钉住 192.168.1.1 保证幂等。
+sed -i 's/192\.168\.[0-9]*\.[0-9]*/192.168.1.1/g' "$CFG"
+grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$CFG" \
+  || { echo "ERROR: config_generate 默认 LAN IP 不是 192.168.1.1" >&2; exit 1; }
+echo "  OK   config_generate 默认 LAN IP=192.168.1.1（三机型统一）"
 
 # ---- 3. 双公钥（集中资产，覆盖三板各自副本，避免漂移）----
 mkdir -p "$ROOT/files/etc/apk/keys"
@@ -112,7 +112,7 @@ cp -f "$HERE/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp" \
       "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
 chmod 0755 "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
 grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
-grep -q "network.lan.ipaddr='192.168.2.1/24'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
-echo "  OK   LAN 192.168.2.1/24 + DHCPv4 server 首启启用（三机型统一）"
+grep -q "network.lan.ipaddr='192.168.1.1/24'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
+echo "  OK   LAN 192.168.1.1/24 + DHCPv4 server 首启启用（三机型统一）"
 
 echo "COMMON_BASELINE_OK=True"

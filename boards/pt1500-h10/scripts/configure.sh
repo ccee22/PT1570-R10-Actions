@@ -18,13 +18,12 @@
 #       在 90/91 之后覆盖。refactor 的 90-pon-wan 默认 EPON VLAN 3961；
 #       PT1500 实机（XGPON/1101 线路）需要 1101 + PON FE，由该脚本覆盖。
 #
-# LAN 默认 IP = 192.168.2.1/24（2026-11-29 用户指定，三机型统一）。
-#    三板（PT1500-H10 / PT1570-R10 / PT1570-H10-CU）出厂默认均为 192.168.2.1，
-#    避免与运营商自带光猫的 192.168.1.1 冲突。公共层
-#    scripts/apply-common-system.sh 同步改 config_generate 默认 LAN IP；
-#    首启脚本 98-pt15xx-lan-dhcp 会把历史值（192.168.1.1 / 192.168.18.1 /
-#    无掩码的 192.168.2.1）迁移到 192.168.2.1/24 并补 /24 掩码，
-#    避免 sysupgrade 保留旧配置后 netifd 按 /32 配址、dnsmasq 不发 DHCPv4。
+# LAN 默认 IP = 192.168.1.1/24（2026-12-04 用户指定改回默认，三机型统一）。
+#    三板出厂默认均为 192.168.1.1；公共层 scripts/apply-common-system.sh
+#    同步改 config_generate 默认 LAN IP；首启脚本 98-pt15xx-lan-dhcp
+#    会把历史值（192.168.2.1 / 192.168.18.1 / 无掩码的 192.168.1.1）
+#    迁移到 192.168.1.1/24 并补 /24 掩码，避免 sysupgrade 保留旧配置后
+#    netifd 按 /32 配址、dnsmasq 不发 DHCPv4。用户自定义且已带掩码的地址不动。
 
 set -euo pipefail
 
@@ -42,7 +41,7 @@ fi
 PROFILE="youhua_pt1500_h10_2p5g"
 MODEL="PT1500-H10"
 
-WRT_IP="${WRT_IP:-192.168.2.1}"
+WRT_IP="${WRT_IP:-192.168.1.1}"
 WRT_NAME="${WRT_NAME:-$MODEL}"
 WRT_TZ="${WRT_TZ:-<+08>-8}"
 WRT_ZONENAME="${WRT_ZONENAME:-Asia/Shanghai}"

@@ -29,9 +29,9 @@ grep -q "system.ntp.server='cn.ntp.org.cn'" "$CG" \
   || { echo "ERROR: 镜像缺 cn.ntp.org.cn" >&2; exit 1; }
 grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$CG" \
   || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
-grep -qF 'lan) ipad=${ipaddr:-"192.168.2.1"} ;;' "$CG" \
-  || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.2.1（三机型统一）" >&2; exit 1; }
-echo "  OK   上海时区 + 双 NTP + LAN 192.168.2.1"
+grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$CG" \
+  || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.1.1（三机型统一）" >&2; exit 1; }
+echo "  OK   上海时区 + 双 NTP + LAN 192.168.1.1"
 
 grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" \
   "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
@@ -47,9 +47,19 @@ LD="$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp"
 [ -s "$LD" ] || { echo "ERROR: 镜像缺 LAN+DHCP 首启脚本" >&2; exit 1; }
 grep -q "dhcp.lan.dhcpv4='server'" "$LD" \
   || { echo "ERROR: 镜像未启用 DHCPv4 server" >&2; exit 1; }
-grep -q "network.lan.ipaddr='192.168.2.1/24'" "$LD" \
-  || { echo "ERROR: 首启脚本未把 LAN 迁移到 192.168.2.1/24" >&2; exit 1; }
+grep -q "network.lan.ipaddr='192.168.1.1/24'" "$LD" \
+  || { echo "ERROR: 首启脚本未把 LAN 迁移到 192.168.1.1/24" >&2; exit 1; }
 echo "  OK   LAN+DHCPv4 首启脚本"
+WF="$ROOT/etc/config/wireless"
+if [ -f "$WF" ]; then
+  grep -qE "^[[:space:]]*option ssid 'PT1570-[A-Za-z0-9-]+-(5G|2\\.4G)'$" "$WF" \
+    || { echo "ERROR: WiFi SSID 未按 型号+频段 命名" >&2; exit 1; }
+  enc_n=$(grep -c "option encryption 'none'" "$WF" || true)
+  [ "$enc_n" -ge 2 ] || { echo "ERROR: WiFi 默认未设为不加密（encryption none）" >&2; exit 1; }
+  ! grep -q "option key" "$WF" \
+    || { echo "ERROR: 开放网络不应残留 option key" >&2; exit 1; }
+  echo "  OK   WiFi SSID 型号+频段 / 默认不加密"
+fi
 
 # fullcone NAT：三机型统一（内核模块 + 上游 firewall4 fullcone patch）
 if grep -q '^P:kmod-nft-fullcone$' "$ROOT/lib/apk/db/installed" 2>/dev/null \
