@@ -453,14 +453,20 @@ jobs:
             || { echo "ERROR: platform.sh 未走标准 fit_do_upgrade（refactor 基线特征）" >&2; exit 1; }
           test -f "target/linux/rtl9617c/dts/${DTS}.dts" \
             || { echo "ERROR: DTS 缺失" >&2; exit 1; }
-          grep -q 'volname = "fit"' "target/linux/rtl9617c/dts/${DTS}.dts" \
+          # 2026-12-04 上游 bfcc3b0e0a2c 把 PT1500 公共定义（UBI 卷 / 2.5G 特征）
+          # 拆到 rtl9617c-pt1500.dtsi，主 DTS 只剩 include。断言改为在「主 DTS +
+          # 同目录 *.dtsi」合并文本上做，兼容拆分前后布局。
+          UP_DTS="target/linux/rtl9617c/dts/.pt1500-h10-content.$$"
+          { cat "target/linux/rtl9617c/dts/${DTS}.dts"; \
+            for d in target/linux/rtl9617c/dts/*.dtsi; do
+              [ -f "$d" ] && cat "$d"; done; } > "$UP_DTS"
+          grep -q 'volname = "fit"' "$UP_DTS" \
             || { echo "ERROR: DTS 缺少 volname=fit 的 UBI 卷" >&2; exit 1; }
           echo "  OK   DTS=$DTS board_name=$BOARD_NAME FIT/UBI 布局"
 
           # ---- 2.5G HisGMII/SerDes 资产防回退断言（refactor 正解架构）----
           # 这是本次切基线的核心：确保上游 ref 一变就把 2.5G 改回 bad base 时
           # 立即编译失败，而不是又产出一个 2.5G 不通的固件。
-          UP_DTS="target/linux/rtl9617c/dts/${DTS}.dts"
           for kw in 'realtek,hisgmii' 'realtek,serdes-option-mode' \
                     'phy-mode = "2500base-x"' 'ethernet-phy@6' 'phys = <&serdes>'; do
             grep -qF "$kw" "$UP_DTS" \
