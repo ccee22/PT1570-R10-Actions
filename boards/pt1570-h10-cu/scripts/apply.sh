@@ -212,6 +212,12 @@ cp -f "$ASSETS/files/etc/uci-defaults/93-pt1570-h10-cu-leds" \
 chmod +x "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
 echo "  injected CU panel LED convergence uci-default"
 
+# --- 4a-3) bypass NE hardware offload for the 5GHz radio on H10-CU ---
+# 8852C 5G NE port re-attaches in a loop after wifi reload and freezes
+# TX/RX; route 5G through the normal mac80211 datapath instead.
+# Board+band scoped (R10 and 2.4G untouched); remove to fully revert.
+python3 "$ASSETS/scripts/patch-5g-ne-bypass.py" "$SRC"
+
 # --- 4b) register board in board.d so preinit initializes LAN/PON ---
 python3 - "$SRC" <<'PY'
 import pathlib

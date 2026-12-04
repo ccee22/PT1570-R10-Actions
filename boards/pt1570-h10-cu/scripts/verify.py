@@ -186,6 +186,17 @@ if led_asset.is_file():
     check("93-pt1570-h10-cu-leds" in apply_text,
           "CU apply.sh injects 93-pt1570-h10-cu-leds")
 
+# 10) 5G NE offload bypass (H10-CU only).
+ne_patch = ASSETS / "scripts/patch-5g-ne-bypass.py"
+check(ne_patch.is_file(), "5G NE bypass patch asset present")
+if ne_patch.is_file():
+    ne_text = read(ne_patch)
+    for kw in ("PT1570_H10_CU_5G_NE_BYPASS", "youhua,pt1570-h10-cu-rtw89-exp",
+               "NL80211_BAND_5GHZ", "NETDEV_REGISTER"):
+        check(kw in ne_text, "5G NE bypass contains: " + kw)
+    check("patch-5g-ne-bypass.py" in read(ASSETS / "scripts/apply.sh"),
+          "CU apply.sh invokes 5G NE bypass patch")
+
 if errors:
     print("\n%d assertion(s) FAILED:" % len(errors), file=sys.stderr)
     for e in errors:
