@@ -1,0 +1,37 @@
+name: tools-regtool
+
+# 构建诊断小工具 regtool（aarch64 静态）：在 ONT 上读写 rtw89 WiFi 芯片的
+# PCIe BAR0 寄存器 / eFuse，用于排查 WiFi 功率、RFE 类型等问题。
+# 仅产出 artifact，不发布 Release，不影响固件构建。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install aarch64 cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
+
+      - name: Build static regtool
+        run: |
+          aarch64-linux-gnu-gcc -O2 -Wall -Wextra -static -o regtool tools/regtool/regtool.c
+          file regtool
+          sha256sum regtool
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: regtool-${{ github.run_number }}
+          path: regtool
+          retention-days: 30
