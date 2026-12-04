@@ -66,6 +66,21 @@ TARGET_FILE="$WRT/target/linux/rtl9617c/dts/.pt1500-leds-target.dtsi"
 
 [ -f "$DTS_FILE" ] || { echo "ERROR: DTS 不存在：$DTS_FILE" >&2; exit 1; }
 
+# 2026-12-04 上游 bfcc3b0e0a2c 把 PT1500 的顶层 leds 节点从主 DTS 拆到
+# rtl9617c-pt1500.dtsi（主 DTS 只剩 include）。若主 DTS 没有 tab 缩进的
+# leds 节点，就改为处理它 include 的 dtsi（H10/H01 共用，灯表按原厂校准，
+# 对本构建无副作用）。
+if ! grep -qP '^\t(?:\w+:\s*)?leds\s*\{' "$DTS_FILE"; then
+  for d in "$WRT/target/linux/rtl9617c/dts/"*.dtsi; do
+    [ -f "$d" ] || continue
+    if grep -qP '^\t(?:\w+:\s*)?leds\s*\{' "$d"; then
+      DTS_FILE="$d"
+      break
+    fi
+  done
+fi
+echo "  DTS leds 目标文件：$DTS_FILE"
+
 # 目标 leds 节点（按原厂 flat 编号 + 原厂极性 ACTIVE_HIGH，flags=0x00）
 cat > "$TARGET_FILE" <<'EOF'
 	leds {
@@ -135,7 +150,8 @@ if '&led_power' in text:
 
 # 顶层 leds 节点：缩进恰好一个 tab（mdio 下 phy_2p5g 里的 leds 缩进两 tab，不会被匹配）。
 # 用「以 \n\tleds { 开头、以 \n\t}; 结尾」定位，保证只命中顶层那个。
-pattern = re.compile(r'\n\tleds \{\n.*?\n\t\};\n', re.S)
+# 兼容无 label（旧：\tleds {）与带 label（新：\tpt1500_leds: leds {）。
+pattern = re.compile(r'\n\t(?:\w+:\s*)?leds \{\n.*?\n\t\};\n', re.S)
 matches = pattern.findall(text)
 if len(matches) != 1:
     sys.exit('ERROR: DTS 顶层 leds 节点匹配到 %d 个（期望恰好 1 个），上游结构已变，需人工复核'
