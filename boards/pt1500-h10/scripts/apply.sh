@@ -69,6 +69,12 @@ BOARD_NAME="youhua,pt1500-h10-2p5g"
 DTS="rtl9617c-pt1500-h10-2p5g"
 IMG_MK="$WRT/target/linux/rtl9617c/image/Makefile"
 DTS_FILE="$WRT/target/linux/rtl9617c/dts/${DTS}.dts"
+# 2026-12-04 上游 bfcc3b0e0a2c 把 PT1500 公共定义（UBI 卷 / 2.5G 特征 / 灯）
+# 拆到 rtl9617c-pt1500.dtsi，主 DTS 只剩 include。内容断言改为在「主 DTS +
+# 同目录 *.dtsi」合并文本上做，同时兼容拆分前的单文件布局与拆分后的 include 布局。
+DTS_ALL="$WRT/target/linux/rtl9617c/dts/.pt1500-h10-content.$$"
+{ cat "$DTS_FILE"; for d in "$WRT/target/linux/rtl9617c/dts/"*.dtsi; do
+    [ -f "$d" ] && cat "$d"; done; } > "$DTS_ALL"
 PLATFORM="$WRT/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh"
 CFG="$WRT/target/linux/rtl9617c/config-6.18"
 DRV="$WRT/target/linux/rtl9617c/files-6.18/drivers"
@@ -83,13 +89,13 @@ grep -q "SUPPORTED_DEVICES += ${BOARD_NAME}" "$IMG_MK" \
 grep -q "DEVICE_DTS := ${DTS}" "$IMG_MK" \
   || fail "上游 image/Makefile 的 DEVICE_DTS 不是 ${DTS}"
 [ -f "$DTS_FILE" ] || fail "上游 DTS 缺失：$DTS_FILE"
-grep -q "compatible = \"${BOARD_NAME}\"" "$DTS_FILE" \
+grep -q "compatible = \"${BOARD_NAME}\"" "$DTS_ALL" \
   || fail "上游 DTS 的 compatible 与 $BOARD_NAME 不一致"
 grep -q "${BOARD_NAME}" "$PLATFORM" \
   || fail "platform.sh 白名单缺少 ${BOARD_NAME}"
 grep -q 'fit_do_upgrade' "$PLATFORM" \
   || fail "platform.sh 未走标准 fit_do_upgrade（refactor 基线特征）"
-grep -q 'volname = "fit"' "$DTS_FILE" \
+grep -q 'volname = "fit"' "$DTS_ALL" \
   || fail "DTS 缺少 volname=fit 的 UBI 卷"
 echo "  OK  机型定义：profile=$PROFILE board=$BOARD_NAME dts=$DTS"
 
@@ -140,12 +146,12 @@ fi
 # DTS：2.5G 口（phy@6）必须是 hisgmii + serdes-option-mode，NI port@6 走 2500base-x
 for kw in 'realtek,hisgmii' 'realtek,serdes-option-mode' 'phy-mode = "2500base-x"' \
           'ethernet-phy@6' 'port@6' 'phys = <&serdes>' '&serdes'; do
-  grep -qF "$kw" "$DTS_FILE" \
+  grep -qF "$kw" "$DTS_ALL" \
     || fail "DTS 缺 2.5G 特征 '$kw'（可能回退到 base 架构，2.5G 不会 link）"
 done
 # 反向：refactor 不应再有 base 的 2.5G 特征（出现即说明基线串了）
 for kw in 'realtek,hsgmii' 'realtek,p6-phy' 'fpga-image@10000' 'p6-serdes'; do
-  grep -qF "$kw" "$DTS_FILE" \
+  grep -qF "$kw" "$DTS_ALL" \
     && fail "DTS 残留 base 旧架构特征 '$kw'（基线可能被串回 20b4cf4）" || true
 done
 [ ! -d "$WRT/target/linux/rtl9617c/base-files/etc/serdes" ] \

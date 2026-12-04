@@ -229,11 +229,20 @@ if board not in s:
            '\t    ucidef_set_led_netdev "lan4" "LAN4" "LED_EPHY3" "lan4"\n'
            '\t\t;;\n') % board
     # Upstream 01_leds uses no leading tab on case labels; match line start
-    # without assuming indentation.
-    marker = 'youhua,pt1500-h10-2p5g)'
-    i = s.find(marker)
-    if i < 0:
+    # without assuming indentation. 2026-12-04 upstream bfcc3b0e0a2c added
+    # PT1500-H01 so the case became a fall-through:
+    #   youhua,pt1500-h10-2p5g|\
+    #   youhua,pt1500-h01-2p5g)
+    # Accept both the old single label and the new continuation label.
+    marker = None
+    for cand in ('youhua,pt1500-h10-2p5g)', 'youhua,pt1500-h10-2p5g|'):
+        j = s.find(cand)
+        if j >= 0:
+            marker = cand
+            break
+    if marker is None:
         raise SystemExit('ERROR: 01_leds youhua case not found')
+    i = s.find(marker)
     i = s.rfind('\n', 0, i) + 1
     p.write_text(s[:i] + arm + s[i:], encoding='utf-8', newline='\n')
 print("  registered board in board.d/01_leds and 02_network")
