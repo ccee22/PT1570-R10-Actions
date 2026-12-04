@@ -230,45 +230,63 @@ static void cmd_txpwr(void)
 		printf("%05x %08x\n", a, rd32(a));
 }
 
-static size_t bar_size(const char *bdf)
+static int map_bar(const char *bdf, int *bar, size_t *len)
 {
 	char path[256], line[128];
+	int want = getenv("REGTOOL_BAR") ? atoi(getenv("REGTOOL_BAR")) : -1;
 	unsigned long long start, end;
 	FILE *f;
 
+	int idx;
+
+	/* On RTL9617C boards BAR0 is a 256-byte PCI I/O window; the MAC MMIO
+	 * window used by rtw89 (pci_iomap()) is BAR2 (1 MiB memory).  Pick the
+	 * first memory BAR of at least 64 KiB, or honour REGTOOL_BAR.
+	 */
 	snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/resource", bdf);
 	f = fopen(path, "r");
 	if (!f)
 		die(path);
-	/* first line is BAR0: "<start> <end> <flags>" in hex */
-	if (!fgets(line, sizeof(line), f))
-		die("read resource");
+	*bar = -1;
+	for (idx = 0; idx < 6 && fgets(line, sizeof(line), f); idx++) {
+		unsigned long long flags;
+
+		if (sscanf(line, "%llx %llx %llx", &start, &end, &flags) != 3)
+			continue;
+		if (flags & 0x100) /* IORESOURCE_IO */
+			continue;
+		if (idx == want)
+			goto found;
+		if (want < 0 && *bar < 0 && end > start && end - start + 1 >= 0x10000)
+			goto found;
+		continue;
+found:
+		*bar = idx;
+		*len = (size_t)(end - start + 1);
+		break;
+	}
 	fclose(f);
-	if (sscanf(line, "%llx %llx", &start, &end) != 2)
-		die("parse resource");
-	if (end <= start)
-		die("bad BAR0");
-	return (size_t)(end - start + 1);
+	if (*bar < 0)
+		die("no memory BAR found");
+	snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/resource%d", bdf, *bar);
+	return open(path, O_RDWR | O_SYNC);
 }
 
 int main(int argc, char **argv)
 {
-	char path[256];
+	int fd, bar;
 	void *p;
-	int fd;
 	uint32_t a, b, c;
 
 	if (argc < 3)
 		usage(argv[0]);
 
-	snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s/resource0", argv[1]);
-	fd = open(path, O_RDWR | O_SYNC);
+	fd = map_bar(argv[1], &bar, &map_len);
 	if (fd < 0)
-		die(path);
-	map_len = bar_size(argv[1]);
+		die("open resourceN");
 	p = mmap(NULL, map_len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	if (p == MAP_FAILED)
-		die("mmap resource0");
+		die("mmap resourceN");
 	base = p;
 
 	if (!strcmp(argv[2], "r")) {
