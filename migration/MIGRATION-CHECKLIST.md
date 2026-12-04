@@ -1,6 +1,8 @@
-> 2026-12-04 更新：上游 U-Boot defconfig 已把 `CONFIG_RTK_FACTORY_SIZE` 设为
-> `0x10000`（64 KiB），当前 `factory` 卷以 64 KiB 为准。下文 8 MiB 数据为
-> 2026-11-09 旧 U-Boot / 旧设备实测记录，仅供参考。
+> 2026-12-04 更新：上游 U-Boot factory 卷尺寸按机型区分 —— 友华三板
+> （PT1570-R10 / PT1570-H10-CU / PT1500-H10）defconfig
+> `CONFIG_RTK_FACTORY_SIZE=0x10000`（64 KiB），天邑 TYFZA1 为 `0x800000`
+> （8 MiB）。下文 8 MiB 数据为 2026-11-09 旧 U-Boot / 旧设备实测记录
+> （天邑/旧布局），仅供参考，勿套用到友华三板。
 
 # PT1570 → 统一 UBI 方案 迁移检查清单（执行前必读）
 

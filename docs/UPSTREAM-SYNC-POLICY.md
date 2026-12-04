@@ -41,9 +41,11 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 - WiFi 默认：R10 `PT1570-R10-5G` / `PT1570-R10-2.4G`，H10-CU
   `PT1570-H10-CU-5G` / `PT1570-H10-CU-2.4G`；两套默认均为开放网络
   （`option encryption 'none'`，无 `option key`），其余射频参数不变
-- 上游 U-Boot（`lyq1996/rtl9617c-uboot@main`，pin `ad056996854c`）当前
-  `CONFIG_RTK_FACTORY_SIZE=0x10000`，即 `factory` 卷 **64 KiB**；旧文档里的
-  8 MiB `factory` 是 2026-11 旧 U-Boot/旧设备实测值，不再代表上游默认布局
+- 上游 U-Boot（`lyq1996/rtl9617c-uboot@main`，pin `ad056996854c`）的 factory
+  卷尺寸**按机型区分**：友华三板（PT1570-R10 / PT1570-H10-CU / PT1500-H10）
+  defconfig `CONFIG_RTK_FACTORY_SIZE=0x10000`，即 **64 KiB**；天邑 TYFZA1 为
+  `0x800000`，即 **8 MiB**（见 `lyq1996/rtl9617c-factory` README 机型表）。
+  旧文档里笼统写的 8 MiB 属于天邑/旧设备实测值，不可套用到友华三板
 - 首启 `uci-defaults/98-pt15xx-lan-dhcp` 显式启用 dnsmasq `dhcpv4='server'`
   （上游默认不设该项会导致 67 端口不监听）
 - 软件选择：三份 `Config.txt` 公共段完全一致；默认 QoS v2 + `tc-tiny`，

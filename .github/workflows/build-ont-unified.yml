@@ -1120,7 +1120,7 @@ jobs:
             源码 lyq1996/rtl9617c-openwrt `${{ env.SOURCE_REF }}` @ `${{ env.SOURCE_HASH }}`
             基线：refactor 滚动 HEAD（2.5G 正解架构；QoS v2 由 rtl9617c feed 滚动跟踪 r10+ 修复）
             机型 ${{ env.MODEL }} / profile `${{ env.PROFILE }}` / DTS `${{ env.DTS }}`（上游原生，未改动）
-            布局：factory(64 KiB，上游 CONFIG_RTK_FACTORY_SIZE=0x10000) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
+            布局：factory(友华 64 KiB / 天邑 8 MiB，上游 CONFIG_RTK_FACTORY_SIZE 按机型区分) + fit + rootfs_data（统一 UBI 方案），产物 sysupgrade.itb
             架构：aarch64_cortex-a53
             2.5G：HisGMII PHY + 独立 SerDes PHY + 按速切 2500BASEX/SGMII + patch 700-730（防回退断言已开）
             校验：见本页 SHA256（artifact 仅含 sysupgrade.itb）。
@@ -1130,8 +1130,9 @@ jobs:
                读 `ethtool` / `dmesg | grep -E 'P6|serdes|hisgmii|8221'` 验证。
 
             ⚠️ 仅适用于 PT1500-H10 2.5G（youhua,pt1500-h10-2p5g），无 WiFi。
-            ⚠️ 上游 U-Boot 当前 factory 卷为 64 KiB（defconfig CONFIG_RTK_FACTORY_SIZE=0x10000）；
-               旧版 8 MiB factory 属于 2026-11-10 前布局，请按当前 U-Boot/恢复页实际卷大小导入对应镜像。
+            ⚠️ factory 卷尺寸按机型区分（上游 defconfig）：友华三板（PT1570-R10 / PT1570-H10-CU / PT1500-H10）
+               为 64 KiB（0x10000），天邑 TYFZA1 为 8 MiB（0x800000），详见 rtl9617c-factory 机型表；
+               请按当前 U-Boot/恢复页实际卷大小导入对应镜像，勿跨机型套用。
             ⚠️ 刷机前必须在 U-Boot Web failsafe 里完成「重建 UBI」，并导入与当前 U-Boot 匹配的 factory 数据。
             ⚠️ factory 为设备专属数据，严禁跨机复制。
             ⚠️ 本固件 bootargs 不含 root=，挂根由内核 MTD_ROOTFS_ROOT_DEV + fitblk 驱动自设 ROOT_DEV 完成。
