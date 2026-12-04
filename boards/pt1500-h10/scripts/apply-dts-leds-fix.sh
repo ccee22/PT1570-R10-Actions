@@ -159,7 +159,15 @@ if len(matches) != 1:
 
 old = matches[0]
 lead = '\n' if old.startswith('\n') else ''
-new = lead + target
+label = None
+lm = re.match('\s*\n(?:\t)?(\w+:\s*)?leds \{', old)
+if lm and lm.group(1):
+    label = lm.group(1)
+if label:
+    new_target = target.replace('leds {', label + 'leds {', 1)
+else:
+    new_target = target
+new = lead + new_target
 changed = False
 if old.strip() != new.strip():
     text = text.replace(old, new, 1)
