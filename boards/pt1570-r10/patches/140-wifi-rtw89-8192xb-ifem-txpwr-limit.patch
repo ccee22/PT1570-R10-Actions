@@ -1,0 +1,111 @@
+From: PT1570-R10-Actions <noreply@example.invalid>
+Subject: [PATCH] wifi: rtw89: 8192xb: apply AP-FW TX power limits on iFEM boards
+
+Follow-up to 101/104/131 for the RTL8192XB AP-firmware variant.
+
+1. The vendor limit table stays enabled after chip init.  131 clears
+   0xd208[21:20] / 0xd21c[18] inside __rtw89_core_set_chip_txpwr(), but
+   rtw89_core_recalc_txpwr() only calls it when the user limit changes.
+   A radio whose txpower is unchanged after the channel entity becomes
+   active (PT1570-R10 2.4 GHz: no UCI txpower) never runs it, so CCK is
+   capped at 15 dBm by the CN limit table.  On-device: clearing the two
+   bits by hand raised the 2.4 GHz scan RSSI at the test client from
+   21% to ~40%.  Re-apply chip TX power at AP start.
+2. iFEM boards (rfe-type < 51, PT1570-R10 uses rfe 50) are excluded by
+   the `rfe_type >= 51` tests in 131.  Include them in the by-rate cap
+   and the limit-table clear, and cap them at 20 dBm: they reuse the
+   eFEM RFE54 by-rate table (25 dBm peak) through dflt_parms.
+
+--- a/drivers/net/wireless/realtek/rtw89/core.h
++++ b/drivers/net/wireless/realtek/rtw89/core.h
+@@ -13,6 +13,16 @@
+ 	return rtwdev->variant && rtwdev->variant->ap_fw;
+ }
+ 
++/* RTL8192XB AP-FW board without external front end (rfe-type < 51,
++ * e.g. PT1570-R10 rfe 50).  These reuse the eFEM RFE54 by-rate table
++ * through dflt_parms, so they need the same limit handling as eFEM.
++ */
++static inline bool rtw89_is_8192xb_ifem(struct rtw89_dev *rtwdev)
++{
++	return rtwdev->chip->chip_id == RTL8192XB &&
++	       rtwdev->efuse.rfe_type < 51;
++}
++
+ static inline bool rtw89_is_rtl885xb(struct rtw89_dev *rtwdev)
+ {
+ 	enum rtw89_core_chip_id chip_id = rtwdev->chip->chip_id;
+--- a/drivers/net/wireless/realtek/rtw89/core.c
++++ b/drivers/net/wireless/realtek/rtw89/core.c
+@@ -5,9 +5,11 @@
+ 	/* On AP-FW eFEM boards (e.g. RFE 51/53/54), Linux regulatory/user
+ 	 * TX power caps are already applied to the by-rate table; vendor
+ 	 * limit/RU-limit tables cap 2T 160 MHz well below board targets.
++	 * RTL8192XB iFEM boards (rfe-type < 51) get the same treatment:
++	 * the vendor table caps CCK at 15 dBm in CN and is far too low.
+ 	 */
+ 	if (rtw89_is_ap_fw(rtwdev) && rtwdev->chip->chip_gen == RTW89_CHIP_AX &&
+-	    rtwdev->efuse.rfe_type >= 51) {
++	    (rtwdev->efuse.rfe_type >= 51 || rtw89_is_8192xb_ifem(rtwdev))) {
+ 		rtw89_mac_txpwr_write32_mask(rtwdev, phy_idx, 0xd208,
+ 					     0x00300000, 0);
+ 		rtw89_mac_txpwr_write32_mask(rtwdev, phy_idx, 0xd21c,
+--- a/drivers/net/wireless/realtek/rtw89/mac80211.c
++++ b/drivers/net/wireless/realtek/rtw89/mac80211.c
+@@ -4,4 +4,16 @@
+ 	rtw89_core_recalc_txpwr(rtwdev);
+ 	rtw89_chip_rfk_channel(rtwdev, rtwvif_link);
+ 
++	/* PT1570-R10: chip init of the AP-FW variant leaves the vendor
++	 * limit/RU-limit tables enabled (0xd208[21:20], 0xd21c[18]).
++	 * rtw89_core_recalc_txpwr() only re-programs TX power when the
++	 * user limit changes, so a radio whose txpower is unchanged
++	 * never re-runs __rtw89_core_set_chip_txpwr() once its channel
++	 * entity is active, and the limit table stays in force (2.4 GHz
++	 * CCK at 15 dBm on RTL8192XB).  Re-apply at AP start, after the
++	 * entity is up and RFK is done.
++	 */
++	if (rtw89_is_ap_fw(rtwdev))
++		rtw89_core_set_chip_txpwr(rtwdev);
++
+ 	if (RTW89_CHK_FW_FEATURE(NOTIFY_AP_INFO, &rtwdev->fw)) {
+--- a/drivers/net/wireless/realtek/rtw89/phy.c
++++ b/drivers/net/wireless/realtek/rtw89/phy.c
+@@ -3,11 +3,25 @@
+ 
+ s8 rtw89_phy_get_user_txpwr_limit(struct rtw89_dev *rtwdev)
+ {
++	s8 lmt;
++
+ 	if (rtwdev->txpower_dbm == INT_MIN)
+-		return RTW89_SAR_TXPWR_MAC_MAX;
++		lmt = RTW89_SAR_TXPWR_MAC_MAX;
++	else
++		lmt = rtw89_phy_txpwr_dbm_to_mac(rtwdev,
++					       clamp_t(int, rtwdev->txpower_dbm,
++						       -32, 32));
+ 
+-	return rtw89_phy_txpwr_dbm_to_mac(rtwdev,
+-					  clamp_t(int, rtwdev->txpower_dbm, -32, 32));
++	/* RTL8192XB AP-FW iFEM boards reuse the eFEM RFE54 by-rate table
++	 * (peak 25 dBm CCK / 24 dBm OFDM on 2.4 GHz).  That level needs
++	 * an external PA: it over-drives the internal PA and exceeds the
++	 * 2.4 GHz limit (20 dBm EIRP).  Cap at 20 dBm unless the user
++	 * already asks for less.
++	 */
++	if (rtw89_is_8192xb_ifem(rtwdev))
++		lmt = min_t(s8, lmt, rtw89_phy_txpwr_dbm_to_mac(rtwdev, 20));
++
++	return lmt;
+ }
+ EXPORT_SYMBOL(rtw89_phy_get_user_txpwr_limit);
+ 
+@@ -28,7 +42,7 @@
+ 
+ 	if (rate_desc->rs != RTW89_RS_OFFSET && rtw89_is_ap_fw(rtwdev) &&
+ 	    rtwdev->chip->chip_gen == RTW89_CHIP_AX &&
+-	    rtwdev->efuse.rfe_type >= 51)
++	    (rtwdev->efuse.rfe_type >= 51 || rtw89_is_8192xb_ifem(rtwdev)))
+ 		val = min_t(s8, val, rtw89_phy_get_user_txpwr_limit(rtwdev));
+ 
+ 	return val;

@@ -87,8 +87,30 @@ check("&pcie1_port" in dts and "wifi2g: wifi@0,0" in dts,
 check("pci10ec,c852" in dts, "DTS 5G node pci10ec,c852")
 check("pci10ec,0192" in dts, "DTS 2.4G node pci10ec,0192")
 check("realtek,ap-firmware" in dts, "DTS requests AP firmware variant")
-check(dts.count("realtek,rfe-type = <54>") >= 2,
-      "DTS sets realtek,rfe-type = <54> on both radios")
+
+
+def node_block(text, head):
+    i = text.find(head)
+    if i < 0:
+        return ""
+    j = text.find("};", i)
+    return text[i:j] if j > 0 else text[i:]
+
+
+# 2026-12-05: R10 has no external 2.4G front end (unlike tianyi-tyfza1), so the
+# 8192XB must use the iFEM table set (rfe 50). 5G stays on the eFEM RFE54 set.
+check("realtek,rfe-type = <50>" in node_block(dts, "wifi2g: wifi@0,0"),
+      "DTS 2.4G node rfe-type = <50> (R10 iFEM, no external FEM)")
+check("realtek,rfe-type = <54>" in node_block(dts, "wifi5g: wifi@0,0"),
+      "DTS 5G node rfe-type = <54>")
+# The follow-up rtw89 patch is what really fixes the weak 2.4G TX: upstream 131
+# only clears the vendor limit table when the user txpower changes, so after
+# chip init the 15 dBm CN limit stayed in force. Assert it reached patches/rtl.
+txpwr_fix = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl",
+                              "140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"))
+check("rtw89_is_8192xb_ifem" in txpwr_fix
+      and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
+      "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
 check(dts.count("wifi-calibration@") >= 2,
       "DTS has two wifi-calibration cells")
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,

@@ -151,6 +151,28 @@ sed -i -E 's/(^|[[:space:]])(tc|mtr|conntrack-tools)([[:space:]]|$)/ /g' "$IMG_D
   || { echo "ERROR: diagnostic packages still in profile" >&2; exit 1; }
 echo "  dropped stale profile packages: tc mtr conntrack-tools"
 
+# --- 4c) 2.4G 发射偏弱修复：rtw89 追加补丁 (排在 132 之后由 quilt 应用) ---
+# 实机 2026-12-05：RTL8192XB AP 固件初始化后，厂商 limit 表默认使能
+# (0xd208[21:20] / 0xd21c[18])。上游 131 号补丁在 __rtw89_core_set_chip_txpwr()
+# 末尾清这两位，但 rtw89_core_recalc_txpwr() 只在"用户功率值变化"时才调用它；
+# 2.4G radio 没有变化可触发 → 芯片上电后这两位再没被清过，CCK 被 CN limit 表
+# 压在 15 dBm。手工清位实测：PC 同位置扫描 RSSI 21% → ~40%。
+# 补丁做两件事：
+#   1) AP start 末尾无条件重下发一次芯片功率（此时信道实体已激活）；
+#   2) 2.4G 改 iFEM (rfe-type 50) 后 131 的 rfe_type>=51 条件不再命中，
+#      把 iFEM 一并纳入限幅逻辑，并封顶 20 dBm（默认表是 eFEM 的 25 dBm 峰值）。
+# 补丁上下文取自 131 打完之后的源码，基线必须带 131。
+RTL_DIR="$SRC/package/kernel/mac80211/patches/rtl"
+TXPWR_FIX="$ASSETS/patches/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+[ -f "$TXPWR_FIX" ] || { echo "ERROR: 2.4G txpwr fix patch asset missing: $TXPWR_FIX" >&2; exit 1; }
+[ -d "$RTL_DIR" ] || { echo "ERROR: $RTL_DIR missing (baseline too old)" >&2; exit 1; }
+[ -f "$RTL_DIR/131-wifi-rtw89-ap-ra-and-txpwr.patch" ] \
+  || { echo "ERROR: upstream patch 131 missing; 140 would not apply" >&2; exit 1; }
+cp -f "$TXPWR_FIX" "$RTL_DIR/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+grep -q 'rtw89_is_8192xb_ifem' "$RTL_DIR/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch" \
+  || { echo "ERROR: 140 txpwr fix patch copy failed" >&2; exit 1; }
+echo "  injected 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (2.4G limit 表清位 + iFEM 20 dBm 封顶)"
+
 # --- 5) verify injection landed ---
 grep -q 'youhua,pt1570-r10-rtw89-exp' "$PLAT" || { echo "ERROR: platform.sh whitelist failed" >&2; exit 1; }
 grep -q 'DEVICE_DTS := rtl9617c-pt1570-r10-rtw89' "$IMG_DIR/Makefile" || { echo "ERROR: profile injection failed" >&2; exit 1; }
@@ -163,6 +185,13 @@ grep -q 'reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>' "$DTS_DIR/rtl9617c-pt157
   || { echo "ERROR: &pcie0 reset-gpios lost after injection (5G WiFi invisible)" >&2; exit 1; }
 grep -q 'reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>' "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
   || { echo "ERROR: &pcie1 reset-gpios lost after injection (2.4G WiFi invisible)" >&2; exit 1; }
+# 2.4G 前端：R10 无外置 FEM → iFEM rfe-type 50；5G 仍为 RFE54。
+awk '/wifi2g: wifi@0,0/{f=1} f && /realtek,rfe-type = <50>/{ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
+  "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
+  || { echo "ERROR: DTS 2.4G wifi node must use rfe-type = <50> (R10 iFEM, 无外置 FEM)" >&2; exit 1; }
+awk '/wifi5g: wifi@0,0/{f=1} f && /realtek,rfe-type = <54>/{ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
+  "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
+  || { echo "ERROR: DTS 5G wifi node must keep rfe-type = <54>" >&2; exit 1; }
 grep -q "path 'soc/f4325000.pcie" "$SRC/files/etc/config/wireless" \
   || { echo "ERROR: wireless overlay injection failed" >&2; exit 1; }
 # 灯 GPIO: 网友实机验证的 4GE R10 定义(gpio_bank0 全组)

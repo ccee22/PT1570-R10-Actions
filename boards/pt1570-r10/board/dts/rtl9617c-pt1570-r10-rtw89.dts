@@ -15,6 +15,12 @@
 //     They were dropped during an earlier rewrite; without PERST# deassert the
 //     cards never leave reset, PCIe stays link-down (POLL_COMPLIANCE), and both
 //     radios are invisible (iw dev empty, no hostapd). Matches upstream tyfza1.
+//   - 2026-12-05: 2.4G (RTL8192XB) rfe-type 54 -> 50. Unlike tianyi-tyfza1 the
+//     R10 has no external 2.4G front end (no FEM), so the eFEM RFE54 PHY tables
+//     were the wrong profile: -3 dB base TX swing, eFEM gain/TSSI tables and
+//     PAPE/TRSW/LNAON GPIO routing for a PA that is not there. RFE50 is the
+//     iFEM table set of the AP variant. 5G keeps RFE54. Pair with
+//     patches/140 (re-applies TX power at AP start, caps iFEM at 20 dBm).
 // NOTE: LAN label/MAC ordering follows the old R10 board labels; verify on device.
 
 /dts-v1/;
@@ -260,7 +266,8 @@
 	wifi2g: wifi@0,0 {
 		compatible = "pci10ec,0192";
 		reg = <0x0000 0 0 0 0>;
-		realtek,rfe-type = <54>;
+		/* R10: no external 2.4G FEM -> iFEM (rfe 50), not tyfza1's RFE54 */
+		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";
 	};
