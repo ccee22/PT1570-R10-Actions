@@ -917,7 +917,12 @@ jobs:
           #  电源11(H) 光纤9(L) 光信号10(L) 宽带2(L) 电话12(H)
           #  未标记1=7(H) 千兆4=0(L) 千兆3=1(L) iTV=3(L) 未标记2=6(L)
           #  2.5G 口无 GPIO（PHY 自带灯），不注册。
-          DTB_SRC="$GITHUB_WORKSPACE/wrt/target/linux/rtl9617c/dts/${DTS}.dts"
+          # 2026-12-04 上游把 PT1500 面板灯定义拆到 rtl9617c-pt1500.dtsi，
+          # 校验目标改为「主 DTS + 同目录 *.dtsi」合并文本（兼容拆分前后）。
+          DTB_SRC="$GITHUB_WORKSPACE/wrt/target/linux/rtl9617c/dts/.pt1500-h10-verify.$$"
+          { cat "$GITHUB_WORKSPACE/wrt/target/linux/rtl9617c/dts/${DTS}.dts"; \
+            for d in "$GITHUB_WORKSPACE/wrt/target/linux/rtl9617c/dts/"*.dtsi; do
+              [ -f "$d" ] && cat "$d"; done; } > "$DTB_SRC"
           if [ -f "$DTB_SRC" ]; then
             for triple in 'LED_PWR_G 11 GPIO_ACTIVE_HIGH' \
                           'LED_PON 9 GPIO_ACTIVE_LOW' \
