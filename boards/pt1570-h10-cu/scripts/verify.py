@@ -171,6 +171,21 @@ for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem"):
           and "-----END PUBLIC KEY-----" in ktext,
           "apk key asset is valid PEM: " + key)
 
+# 9) CU panel LED convergence uci-default (2026-12-04).
+led_asset = ASSETS / "files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+check(led_asset.is_file(),
+      "CU panel LED convergence uci-default asset present")
+if led_asset.is_file():
+    led_text = read(led_asset)
+    for kw in ("youhua,pt1570-h10-cu-rtw89-exp", "led_lan4",
+               "LED_8221B_P6_0", "netdev", "lan1", "led_2p5g"):
+        check(kw in led_text,
+              "CU LED convergence script contains: " + kw)
+    # The apply.sh must inject it into the image.
+    apply_text = read(ASSETS / "scripts/apply.sh")
+    check("93-pt1570-h10-cu-leds" in apply_text,
+          "CU apply.sh injects 93-pt1570-h10-cu-leds")
+
 if errors:
     print("\n%d assertion(s) FAILED:" % len(errors), file=sys.stderr)
     for e in errors:

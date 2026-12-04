@@ -199,6 +199,19 @@ mkdir -p "$SRC/files/etc/config"
 cp -f "$ASSETS/files/etc/config/wireless" "$SRC/files/etc/config/wireless"
 echo "  injected wireless overlay"
 
+# --- 4a-2) panel LED convergence (CU-only uci-defaults) ---
+# The shared 93-pt1500-h10-leds script exits on the CU board_name, so CU's
+# panel LED config was never cleaned: sysupgrade kept a duplicate led_lan4
+# (same LED_EPHY3/lan4 as led_lan3), a ghost led_lan0 on lan1 (the 2.5G
+# port), and the RTL8221B PHY LED stayed at default-state=on / trigger=none.
+# Inject a CU-scoped idempotent fix that dedups, drops the ghost and binds
+# the 2.5G PHY LED to lan1 via the standard netdev trigger.
+mkdir -p "$SRC/files/etc/uci-defaults"
+cp -f "$ASSETS/files/etc/uci-defaults/93-pt1570-h10-cu-leds" \
+      "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+chmod +x "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+echo "  injected CU panel LED convergence uci-default"
+
 # --- 4b) register board in board.d so preinit initializes LAN/PON ---
 python3 - "$SRC" <<'PY'
 import pathlib
