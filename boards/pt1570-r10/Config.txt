@@ -69,3 +69,12 @@ CONFIG_PACKAGE_wifi-scripts=y
 CONFIG_WIFI_SCRIPTS_UCODE=y
 CONFIG_PACKAGE_iw=y
 CONFIG_PACKAGE_wireless-tools=y
+# ---- nikki 硬依赖：内核模块必须编进固件（官方源 kmod 与定制内核 ABI 不匹配）----
+CONFIG_PACKAGE_kmod-inet-diag=y
+CONFIG_PACKAGE_kmod-nft-socket=y
+CONFIG_PACKAGE_kmod-nft-tproxy=y
+CONFIG_PACKAGE_kmod-dummy=y
+# nikki/mihomo 都要 ip-full，与 ip-tiny 互斥
+CONFIG_PACKAGE_ip-full=y
+# CONFIG_PACKAGE_ip-tiny is not set
+
