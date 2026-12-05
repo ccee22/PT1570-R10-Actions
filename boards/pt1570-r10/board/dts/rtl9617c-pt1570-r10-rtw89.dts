@@ -32,7 +32,7 @@
 
 / {
 	model = "Youhua PT1570-R10 (rtw89-exp)";
-	compatible = "youhua,pt1570-r10-rtw89-exp", "tianyi,tyfza1-2p5g", "realtek,rtl9617c";
+	compatible = "youhua,pt1570-r10-rtw89-exp", "youhua,pt1570-r10", "tianyi,tyfza1-2p5g", "realtek,rtl9617c";
 
 	aliases {
 		serial0 = &uart0;

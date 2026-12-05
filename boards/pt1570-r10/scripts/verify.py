@@ -111,6 +111,18 @@ txpwr_fix = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl",
 check("rtw89_is_8192xb_ifem" in txpwr_fix
       and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
       "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
+# 2026-12-05: XTAL 保留补丁 R10 扩展。上游 113/123 只跳过 H10-CU，
+# 需确认替换为含 youhua,pt1570-r10 判断的版本，且 DTS 根含该通用 compatible。
+for xtal_patch, xtal_target in [
+    ("113-wifi-rtw89-preserve-pt1570-xtal-control.patch", "rtw8852c.c"),
+    ("123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch", "rtw8192xb.c"),
+]:
+    xp = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl", xtal_patch))
+    check("youhua,pt1570-h10-cu-2p5g" in xp and "youhua,pt1570-r10" in xp
+          and xtal_target in xp,
+          "XTAL patch %s R10-extended (%s + H10-CU preserved)" % (xtal_patch, xtal_target))
+check('"youhua,pt1570-r10"' in dts,
+      "DTS root compatible has generic youhua,pt1570-r10 (XTAL patch matches)")
 check(dts.count("wifi-calibration@") >= 2,
       "DTS has two wifi-calibration cells")
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
