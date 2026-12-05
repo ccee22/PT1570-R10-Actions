@@ -1,9 +1,15 @@
 #!/bin/sh
-# PT1570-R10 LED 修复（2026-11-30）
-# 根因：R10 DTS compatible 第一项是 youhua,pt1570-r10-rtw89-exp，
+# PT1570-R10 LED 修复（2026-11-30，2026-12-05 修正灯序）
+# 根因1：R10 DTS compatible 第一项是 youhua,pt1570-r10-rtw89-exp，
 # 上游 target/.../board.d/01_leds 只匹配 tianyi,tyfza1-2p5g，
 # 因此 LAN/WAN LED 从未生成 netdev trigger（网卡灯全灭），电源灯也没有
-# 显式 default=1。这里直接写 /etc/config/system，三板行为一致。
+# 显式 default=1。这里直接写 /etc/config/system。
+# 根因2（2026-12-05 网友实测）：网口 label 已反转（port@0=lan4），
+# 但 LED_EPHY 编号跟随 MAC port 顺序、与面板丝印相反：
+#   LED_EPHY3 = 面板网口1，LED_EPHY2 = 面板网口2，
+#   LED_EPHY1 = 面板网口3，LED_EPHY0 = 面板网口4。
+# 原绑定 lan1→EPHY0 … lan4→EPHY3 导致插网口4（lan4）亮面板 lan1 灯。
+# 修正为反向绑定：lan1→EPHY3 … lan4→EPHY0，使 netdev 名与面板灯一致。
 # 编号 99：在公共 98-pt15xx-lan-dhcp 之后执行；boot(START=10) 末尾
 # reload_config 会重启 led 服务，当次启动即生效。
 
@@ -21,30 +27,31 @@ set system.led_r10_power.sysfs='LED_PWR_G'
 set system.led_r10_power.trigger='none'
 set system.led_r10_power.default='1'
 
+# 灯序反向绑定：LED_EPHY3=面板口1 … LED_EPHY0=面板口4（2026-12-05 修正）
 set system.led_r10_lan1='led'
 set system.led_r10_lan1.name='LAN1'
-set system.led_r10_lan1.sysfs='LED_EPHY0'
+set system.led_r10_lan1.sysfs='LED_EPHY3'
 set system.led_r10_lan1.trigger='netdev'
 set system.led_r10_lan1.dev='lan1'
 set system.led_r10_lan1.mode='link tx rx'
 
 set system.led_r10_lan2='led'
 set system.led_r10_lan2.name='LAN2'
-set system.led_r10_lan2.sysfs='LED_EPHY1'
+set system.led_r10_lan2.sysfs='LED_EPHY2'
 set system.led_r10_lan2.trigger='netdev'
 set system.led_r10_lan2.dev='lan2'
 set system.led_r10_lan2.mode='link tx rx'
 
 set system.led_r10_lan3='led'
 set system.led_r10_lan3.name='LAN3'
-set system.led_r10_lan3.sysfs='LED_EPHY2'
+set system.led_r10_lan3.sysfs='LED_EPHY1'
 set system.led_r10_lan3.trigger='netdev'
 set system.led_r10_lan3.dev='lan3'
 set system.led_r10_lan3.mode='link tx rx'
 
 set system.led_r10_lan4='led'
 set system.led_r10_lan4.name='LAN4'
-set system.led_r10_lan4.sysfs='LED_EPHY3'
+set system.led_r10_lan4.sysfs='LED_EPHY0'
 set system.led_r10_lan4.trigger='netdev'
 set system.led_r10_lan4.dev='lan4'
 set system.led_r10_lan4.mode='link tx rx'

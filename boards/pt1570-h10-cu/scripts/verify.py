@@ -84,6 +84,14 @@ check("pci10ec,0192" in dts, "DTS 2.4G node pci10ec,0192")
 check("realtek,ap-firmware" in dts, "DTS requests AP firmware variant")
 check(dts.count("realtek,rfe-type = <54>") >= 2,
       "DTS sets realtek,rfe-type = <54> on both radios")
+# 2026-12-05: 上游 XTAL 保留补丁 113/123 用 of_machine_is_compatible() 精确
+# 匹配 youhua,pt1570-h10-cu-2p5g（上游原生 H10-CU compatible 首项）。
+# rtw89-exp 变体必须保留该条目，否则 XTAL SI 0x08 被清零、冷启动晶振偏移。
+check('"youhua,pt1570-h10-cu-2p5g"' in dts,
+      "DTS keeps upstream h10-cu-2p5g compatible for XTAL patches 113/123")
+check(dts.split('compatible =')[1].split(';')[0].strip().startswith(
+      '"youhua,pt1570-h10-cu-rtw89-exp"'),
+      "DTS board_name stays first (board.d/01_leds matches on first compatible)")
 check("irq-affinity = <1>" in dts and "irq-affinity = <2>" in dts,
       "DTS pins PCIe MSI affinity to CPU1/CPU2")
 check(dts.count("wifi-calibration@") >= 2,
@@ -170,32 +178,6 @@ for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem"):
     check("-----BEGIN PUBLIC KEY-----" in ktext
           and "-----END PUBLIC KEY-----" in ktext,
           "apk key asset is valid PEM: " + key)
-
-# 9) CU panel LED convergence uci-default (2026-12-04).
-led_asset = ASSETS / "files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-check(led_asset.is_file(),
-      "CU panel LED convergence uci-default asset present")
-if led_asset.is_file():
-    led_text = read(led_asset)
-    for kw in ("youhua,pt1570-h10-cu-rtw89-exp", "led_lan4",
-               "LED_8221B_P6_0", "netdev", "lan1", "led_2p5g"):
-        check(kw in led_text,
-              "CU LED convergence script contains: " + kw)
-    # The apply.sh must inject it into the image.
-    apply_text = read(ASSETS / "scripts/apply.sh")
-    check("93-pt1570-h10-cu-leds" in apply_text,
-          "CU apply.sh injects 93-pt1570-h10-cu-leds")
-
-# 10) 5G NE offload bypass (H10-CU only).
-ne_patch = ASSETS / "scripts/patch-5g-ne-bypass.py"
-check(ne_patch.is_file(), "5G NE bypass patch asset present")
-if ne_patch.is_file():
-    ne_text = read(ne_patch)
-    for kw in ("PT1570_H10_CU_5G_NE_BYPASS", "youhua,pt1570-h10-cu-rtw89-exp",
-               "NL80211_BAND_5GHZ", "NETDEV_REGISTER"):
-        check(kw in ne_text, "5G NE bypass contains: " + kw)
-    check("patch-5g-ne-bypass.py" in read(ASSETS / "scripts/apply.sh"),
-          "CU apply.sh invokes 5G NE bypass patch")
 
 if errors:
     print("\n%d assertion(s) FAILED:" % len(errors), file=sys.stderr)

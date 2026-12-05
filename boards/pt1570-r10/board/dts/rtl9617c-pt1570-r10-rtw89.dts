@@ -203,7 +203,10 @@
 		 * breaks the data path: link up but rx_packets=0). Fix at the naming layer
 		 * instead: label + base_mac reversed so netdev lan1..lan4 match panel
 		 * jacks 1..4. rtl_ni_port_create() uses the DTS label as netdev name.
-		 * LED_EPHY0..3 already follow panel jacks 1..4.
+		 * NOTE: LED_EPHY0..3 follow MAC port order (also reversed vs silk):
+		 * LED_EPHY3=panel jack1 .. LED_EPHY0=panel jack4. The LED netdev
+		 * binding in 99-pt1570-r10-leds is reversed accordingly (lan1->EPHY3
+		 * .. lan4->EPHY0) so the physical灯 matches the netdev name.
 		 */
 		port@0 {
 			reg = <0>;

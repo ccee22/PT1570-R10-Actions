@@ -9,7 +9,14 @@
 
 / {
 	model = "Youhua PT1570-H10-CU (rtw89-exp)";
-	compatible = "youhua,pt1570-h10-cu-rtw89-exp", "youhua,pt1570-h10-cu", "realtek,rtl9617c";
+	/* 2026-12-05: 加入上游 XTAL 保留补丁(113/123)判断用的通用 compatible。
+	 * 上游 rtl9617c-pt1570-h10-cu.dts 根 compatible 首项就是
+	 * youhua,pt1570-h10-cu-2p5g，本 rtw89-exp 变体改为自定义 board_name 后
+	 * 丢了该条目，导致 113/123 的 of_machine_is_compatible() 不再命中、
+	 * XTAL SI 0x08 被 AP 初始化清零（5G/2.4G 冷启动晶振偏移）。
+	 * 首项 board_name 保持不变（board.d/01_leds 等按首项匹配，不受影响）。
+	 */
+	compatible = "youhua,pt1570-h10-cu-rtw89-exp", "youhua,pt1570-h10-cu-2p5g", "youhua,pt1570-h10-cu", "realtek,rtl9617c";
 
 	aliases {
 		serial0 = &uart0;

@@ -157,9 +157,14 @@ check(os.path.isfile(led_script),
 led = read(led_script)
 check("LED_PWR_G" in led and "default='1'" in led,
       "LED script forces power LED on")
+# 2026-12-05 修正：MAC port 与面板丝印相反，LED_EPHY 也跟随 MAC port，
+# 因此 netdev 名与 EPHY 编号必须反向绑定：lan1->EPHY3 .. lan4->EPHY0。
 for n in range(4):
-    check(("LED_EPHY%d" % n) in led and ("dev='lan%d'" % (n + 1)) in led,
-          "LED script binds LED_EPHY%d to lan%d" % (n, n + 1))
+    ephy = 3 - n
+    lan = n + 1
+    check(("set system.led_r10_lan%d.sysfs='LED_EPHY%d'" % (lan, ephy)) in led
+          and ("set system.led_r10_lan%d.dev='lan%d'" % (lan, lan)) in led,
+          "LED script binds lan%d to LED_EPHY%d (reversed vs panel)" % (lan, ephy))
 
 # The static asset check above is not enough: the 2026-12-03 build proved the
 # script existed in the repo but was never copied into <source>/files/, so the

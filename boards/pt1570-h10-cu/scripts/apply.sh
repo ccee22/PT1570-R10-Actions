@@ -31,6 +31,19 @@ RTL_PATCHES="$SRC/package/kernel/mac80211/patches/rtl"
 [ -f "$RTL_PATCHES/121-wifi-rtw89-add-8192xbe.patch" ] \
   || [ -f "$RTL_PATCHES/103-wifi-rtw89-add-8192xbe.patch" ] \
   || { echo "ERROR: rtw89 8192XB backports patch missing (baseline too old)" >&2; exit 1; }
+# 2026-12-05: XTAL SI 0x08 冷启动保留补丁 113/123 硬断言。上游原生
+# H10-CU DTS 首项就是 youhua,pt1570-h10-cu-2p5g，这两个补丁据此跳过
+# AP 初始化对 XTAL 的清零。若基线缺补丁/改了判断串，必须 fail fast，
+# 否则变体板 XTAL 被清零、5G/2.4G 冷启动晶振偏移且无日志可查。
+for xtal_patch in \
+  113-wifi-rtw89-preserve-pt1570-xtal-control.patch \
+  123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch; do
+  [ -f "$RTL_PATCHES/$xtal_patch" ] \
+    || { echo "ERROR: XTAL patch $xtal_patch missing (baseline too old)" >&2; exit 1; }
+  grep -q 'youhua,pt1570-h10-cu-2p5g' "$RTL_PATCHES/$xtal_patch" \
+    || { echo "ERROR: XTAL patch $xtal_patch lost h10-cu-2p5g guard" >&2; exit 1; }
+done
+echo "  verified upstream XTAL patches 113/123 (h10-cu-2p5g guard)"
 # 2026-12-03: latest refactor adds WFO (WiFi HW offload) RX-path fixes --
 # multi-AP flush/IPS, offloaded RX rate, PPDU_STAT mac_id, A-MSDU checksum,
 # RCU unbind race. These target the "AP up but no RX/auth frames" symptom.
@@ -198,25 +211,6 @@ echo "  injected 2 apk keys (openwrt-snapshots + immortalwrt-25.12)"
 mkdir -p "$SRC/files/etc/config"
 cp -f "$ASSETS/files/etc/config/wireless" "$SRC/files/etc/config/wireless"
 echo "  injected wireless overlay"
-
-# --- 4a-2) panel LED convergence (CU-only uci-defaults) ---
-# The shared 93-pt1500-h10-leds script exits on the CU board_name, so CU's
-# panel LED config was never cleaned: sysupgrade kept a duplicate led_lan4
-# (same LED_EPHY3/lan4 as led_lan3), a ghost led_lan0 on lan1 (the 2.5G
-# port), and the RTL8221B PHY LED stayed at default-state=on / trigger=none.
-# Inject a CU-scoped idempotent fix that dedups, drops the ghost and binds
-# the 2.5G PHY LED to lan1 via the standard netdev trigger.
-mkdir -p "$SRC/files/etc/uci-defaults"
-cp -f "$ASSETS/files/etc/uci-defaults/93-pt1570-h10-cu-leds" \
-      "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-chmod +x "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-echo "  injected CU panel LED convergence uci-default"
-
-# --- 4a-3) bypass NE hardware offload for the 5GHz radio on H10-CU ---
-# 8852C 5G NE port re-attaches in a loop after wifi reload and freezes
-# TX/RX; route 5G through the normal mac80211 datapath instead.
-# Board+band scoped (R10 and 2.4G untouched); remove to fully revert.
-python3 "$ASSETS/scripts/patch-5g-ne-bypass.py" "$SRC"
 
 # --- 4b) register board in board.d so preinit initializes LAN/PON ---
 python3 - "$SRC" <<'PY'
