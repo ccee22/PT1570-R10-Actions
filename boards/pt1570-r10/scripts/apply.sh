@@ -173,26 +173,33 @@ grep -q 'rtw89_is_8192xb_ifem' "$RTL_DIR/140-wifi-rtw89-8192xb-ifem-txpwr-limit.
   || { echo "ERROR: 140 txpwr fix patch copy failed" >&2; exit 1; }
 echo "  injected 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (2.4G limit 表清位 + iFEM 20 dBm 封顶)"
 
-# --- 4c) XTAL 保留补丁 R10 扩展（永久修复 5G 冷启动晶振偏移） ---
-# 上游 113/123 只跳过 H10-CU 的 XTAL SI 0x08 清零 (/ 8192xb xtal trim)，
-# 漏了 R10。实机实测 R10 offset 0x08 = 0x34（冷启动应为 0x37），确认同一问题。
-# 这两份是"替换上游同名补丁"：在原版基础上追加 !of_machine_is_compatible
-# ("youhua,pt1570-r10") 判断；DTS 根已加该通用 compatible 条目（不变 board_name）。
+# --- 4d) XTAL 保留（上游已将 113/123 折进 111/121，改为 DTB 属性） ---
+# 上游 6d3f9b8b70b4 起：删除 113-wifi-rtw89-preserve-pt1570-xtal-control.patch
+# 和 123-wifi-rtw89-preserve-8192xb-xtal-trim.patch，把"跳过 AP 固件清 XTAL"
+# 的逻辑折进 111 (8852C) / 121 (8192XB)，由板级 DTS 的
+# realtek,preserve-xtal-si-ctrl / realtek,preserve-xtal-trim 属性控制。
+# 因此不再替换补丁，改为：1) 校验上游 111/121 含 of_property_read_bool gate；
+# 2) 校验注入后的 DTS 两节点都声明了对应属性。二者缺一即 fail fast。
 for pair in \
-  "113-wifi-rtw89-preserve-pt1570-xtal-control.patch:rtw8852c.c" \
-  "123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch:rtw8192xb.c"; do
-  pf=${pair%%:*}; srcfile=${pair##*:}
+  "111-wifi-rtw89-8852c-ap-firmware-support.patch:realtek,preserve-xtal-si-ctrl" \
+  "121-wifi-rtw89-add-8192xbe.patch:realtek,preserve-xtal-trim"; do
+  pf=${pair%%:*}; prop=${pair##*:}
   UP="$RTL_DIR/$pf"
   [ -f "$UP" ] || { echo "ERROR: upstream patch $pf missing (baseline too old)" >&2; exit 1; }
-  ASSET_P="$ASSETS/patches/$pf"
-  [ -f "$ASSET_P" ] || { echo "ERROR: XTAL R10 patch asset missing: $ASSET_P" >&2; exit 1; }
-  # 替换上游补丁（R10 扩展版同时含 H10-CU 判断，不回退上游行为）
-  cp -f "$ASSET_P" "$UP"
-  grep -q 'youhua,pt1570-r10' "$UP" \
-    || { echo "ERROR: XTAL patch $pf replacement failed" >&2; exit 1; }
-  grep -q "$srcfile" "$UP" \
-    || { echo "ERROR: XTAL patch $pf target $srcfile lost" >&2; exit 1; }
-  echo "  replaced $pf with R10-extended version (preserve XTAL on R10 + H10-CU)"
+  grep -q "$prop" "$UP" \
+    || { echo "ERROR: upstream patch $pf lost DTB XTAL gate '$prop' (baseline too old)" >&2; exit 1; }
+  echo "  verified $pf carries DTB gate '$prop'"
+done
+# 断言注入后的 DTS 5G/2.4G 节点都声明了 XTAL 保留属性（板级 DTS 随 PWD 注入到 DTS_DIR）。
+for prop_pair in \
+  "wifi5g: wifi@0,0:realtek,preserve-xtal-si-ctrl" \
+  "wifi2g: wifi@0,0:realtek,preserve-xtal-trim"; do
+  node=${prop_pair%%:realtek*}; prop=${prop_pair#*:}
+  node=${node%:*}
+  awk -v n="$node" -v p="$prop" 'index($0,n){f=1} f && index($0,p){ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
+    "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
+    || { echo "ERROR: DTS node '$node' missing '$prop' (XTAL cold-start regression)" >&2; exit 1; }
+  echo "  verified DTS '$node' declares '$prop'"
 done
 
 # --- 5) verify injection landed ---

@@ -257,6 +257,11 @@
 		compatible = "pci10ec,c852";
 		reg = <0x0000 0 0 0 0>;
 		realtek,ap-firmware;
+		/* 2026-12-05: upstream folded 113/123 XTAL patches into 111/121 and
+		 * switched to DT properties. Declare here so AP init preserves the
+		 * cold-boot XTAL SI 0x08 (0x37) instead of clearing it to 0x34.
+		 * 5G = RTL8852C -> preserve-xtal-si-ctrl. */
+		realtek,preserve-xtal-si-ctrl;
 		/* R10 front-end was previously observed as RFE54; confirm by radio log */
 		realtek,rfe-type = <54>;
 		ieee80211-freq-limit = <5150000 5900000>;
@@ -277,6 +282,8 @@
 		compatible = "pci10ec,0192";
 		reg = <0x0000 0 0 0 0>;
 		/* R10: no external 2.4G FEM -> iFEM (rfe 50), not tyfza1's RFE54 */
+		/* 2.4G = RTL8192XB -> preserve-xtal-trim (folded from old patch 123). */
+		realtek,preserve-xtal-trim;
 		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";

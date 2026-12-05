@@ -31,19 +31,30 @@ RTL_PATCHES="$SRC/package/kernel/mac80211/patches/rtl"
 [ -f "$RTL_PATCHES/121-wifi-rtw89-add-8192xbe.patch" ] \
   || [ -f "$RTL_PATCHES/103-wifi-rtw89-add-8192xbe.patch" ] \
   || { echo "ERROR: rtw89 8192XB backports patch missing (baseline too old)" >&2; exit 1; }
-# 2026-12-05: XTAL SI 0x08 冷启动保留补丁 113/123 硬断言。上游原生
-# H10-CU DTS 首项就是 youhua,pt1570-h10-cu-2p5g，这两个补丁据此跳过
-# AP 初始化对 XTAL 的清零。若基线缺补丁/改了判断串，必须 fail fast，
-# 否则变体板 XTAL 被清零、5G/2.4G 冷启动晶振偏移且无日志可查。
-for xtal_patch in \
-  113-wifi-rtw89-preserve-pt1570-xtal-control.patch \
-  123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch; do
-  [ -f "$RTL_PATCHES/$xtal_patch" ] \
-    || { echo "ERROR: XTAL patch $xtal_patch missing (baseline too old)" >&2; exit 1; }
-  grep -q 'youhua,pt1570-h10-cu-2p5g' "$RTL_PATCHES/$xtal_patch" \
-    || { echo "ERROR: XTAL patch $xtal_patch lost h10-cu-2p5g guard" >&2; exit 1; }
+# 2026-12-05: XTAL SI 0x08 冷启动保留。上游 6d3f9b8b70b4 起删除了
+# 113/123 补丁，把"跳过 AP 固件清 XTAL"折进 111 (8852C) / 121 (8192XB)，
+# 改由板级 DTS 属性 realtek,preserve-xtal-si-ctrl / ...-trim 控制。
+# 硬断言：上游 111/121 含 DTB gate + 本板 DTS 声明了对应属性，缺一 fail fast，
+# 否则冷启动 XTAL 被清零、5G/2.4G 晶振偏移且无日志可查。
+for pair in \
+  "111-wifi-rtw89-8852c-ap-firmware-support.patch:realtek,preserve-xtal-si-ctrl" \
+  "121-wifi-rtw89-add-8192xbe.patch:realtek,preserve-xtal-trim"; do
+  pf=${pair%%:*}; prop=${pair##*:}
+  [ -f "$RTL_PATCHES/$pf" ] \
+    || { echo "ERROR: upstream patch $pf missing (baseline too old)" >&2; exit 1; }
+  grep -q "$prop" "$RTL_PATCHES/$pf" \
+    || { echo "ERROR: upstream patch $pf lost DTB XTAL gate '$prop' (baseline too old)" >&2; exit 1; }
+  echo "  verified $pf carries DTB gate '$prop'"
 done
-echo "  verified upstream XTAL patches 113/123 (h10-cu-2p5g guard)"
+for prop_pair in \
+  "wifi5g: wifi@0,0:realtek,preserve-xtal-si-ctrl" \
+  "wifi2g: wifi@0,0:realtek,preserve-xtal-trim"; do
+  node=${prop_pair%%:realtek*}; prop=${prop_pair#*:}; node=${node%:*}
+  awk -v n="$node" -v p="$prop" 'index($0,n){f=1} f && index($0,p){ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
+    "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" \
+    || { echo "ERROR: DTS node '$node' missing '$prop' (XTAL cold-start regression)" >&2; exit 1; }
+  echo "  verified DTS '$node' declares '$prop'"
+done
 
 # --- 4b) 2.4G iFEM TX power fix (same no-eFEM hardware as PT1570-R10) ---
 # H10-CU 2.4G (RTL8192XB) also has no external FEM; DTS now uses rfe-type 50.

@@ -243,6 +243,10 @@
 		compatible = "pci10ec,c852";
 		reg = <0x0000 0 0 0 0>;
 		realtek,ap-firmware;
+		/* 2026-12-05: upstream folded 113/123 XTAL patches into 111/121 and
+		 * switched to DT properties. 5G = RTL8852C -> preserve-xtal-si-ctrl,
+		 * so AP init keeps the cold-boot XTAL SI 0x08 (0x37). */
+		realtek,preserve-xtal-si-ctrl;
 		realtek,rfe-type = <54>;
 		ieee80211-freq-limit = <5150000 5900000>;
 		nvmem-cells = <&wifi_cal_radio0>;
@@ -263,6 +267,8 @@
 		/* 2.4G has no external FEM (iFEM), like PT1570-R10: rfe 50, not
 		 * the eFEM RFE54 tables (wrong TX swing/gain/PA GPIO routing).
 		 * Patch 140 re-applies AP-FW TX power and includes iFEM. */
+		/* 2.4G = RTL8192XB -> preserve-xtal-trim (folded from old patch 123). */
+		realtek,preserve-xtal-trim;
 		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";

@@ -111,18 +111,20 @@ txpwr_fix = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl",
 check("rtw89_is_8192xb_ifem" in txpwr_fix
       and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
       "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
-# 2026-12-05: XTAL 保留补丁 R10 扩展。上游 113/123 只跳过 H10-CU，
-# 需确认替换为含 youhua,pt1570-r10 判断的版本，且 DTS 根含该通用 compatible。
-for xtal_patch, xtal_target in [
-    ("113-wifi-rtw89-preserve-pt1570-xtal-control.patch", "rtw8852c.c"),
-    ("123-wifi-rtw89-preserve-pt1570-8192xb-xtal-trim.patch", "rtw8192xb.c"),
+# 2026-12-05: XTAL 保留改为 DTB 属性机制（上游 6d3f9b8 把 113/123 折进
+# 111/121）。断言上游 111/121 含 of_property_read_bool gate，且注入后的
+# DTS 两节点声明了对应属性；旧的 113/123 补丁在本基线已不存在。
+for xtal_patch, gate in [
+    ("111-wifi-rtw89-8852c-ap-firmware-support.patch", "realtek,preserve-xtal-si-ctrl"),
+    ("121-wifi-rtw89-add-8192xbe.patch", "realtek,preserve-xtal-trim"),
 ]:
     xp = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl", xtal_patch))
-    check("youhua,pt1570-h10-cu-2p5g" in xp and "youhua,pt1570-r10" in xp
-          and xtal_target in xp,
-          "XTAL patch %s R10-extended (%s + H10-CU preserved)" % (xtal_patch, xtal_target))
-check('"youhua,pt1570-r10"' in dts,
-      "DTS root compatible has generic youhua,pt1570-r10 (XTAL patch matches)")
+    check(gate in xp and "of_property_read_bool" in xp,
+          "upstream %s carries DTB XTAL gate '%s'" % (xtal_patch, gate))
+check("realtek,preserve-xtal-si-ctrl" in node_block(dts, "wifi5g: wifi@0,0"),
+      "DTS 5G node declares realtek,preserve-xtal-si-ctrl")
+check("realtek,preserve-xtal-trim" in node_block(dts, "wifi2g: wifi@0,0"),
+      "DTS 2.4G node declares realtek,preserve-xtal-trim")
 check(dts.count("wifi-calibration@") >= 2,
       "DTS has two wifi-calibration cells")
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
@@ -188,6 +190,7 @@ if dotconfig.strip():
         "CONFIG_PACKAGE_kmod-rtw89-pci=y",
         "CONFIG_PACKAGE_kmod-rtw89-8852ce=y",
         "CONFIG_PACKAGE_kmod-rtw89-8192xbe=y",
+        "CONFIG_PACKAGE_kmod-rtl9617c-wfo=y",
         "CONFIG_PACKAGE_rtl8852ce-ap-firmware=y",
         "CONFIG_PACKAGE_rtl8192xbe-ap-firmware=y",
         "CONFIG_PACKAGE_wpad-openssl=y",

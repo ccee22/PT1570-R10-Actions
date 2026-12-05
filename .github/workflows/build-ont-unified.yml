@@ -1375,7 +1375,7 @@ jobs:
           for sym in wpad-openssl hostapd-common iw wireless-tools \
                      rtl9617c-pon-control luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-ssl uhttpd \
                      fitblk tailscale kmod-rtw89-pci kmod-rtw89-8852ce \
-                     kmod-rtw89-8192xbe rtl8852ce-ap-firmware \
+                     kmod-rtw89-8192xbe kmod-rtl9617c-wfo rtl8852ce-ap-firmware \
                      rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
@@ -1388,7 +1388,7 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
           for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control luci-app-rtl9617c-pe \
-                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone; do
+                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
