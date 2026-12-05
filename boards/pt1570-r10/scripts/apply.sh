@@ -192,10 +192,9 @@ for pair in \
 done
 # 断言注入后的 DTS 5G/2.4G 节点都声明了 XTAL 保留属性（板级 DTS 随 PWD 注入到 DTS_DIR）。
 for prop_pair in \
-  "wifi5g: wifi@0,0:realtek,preserve-xtal-si-ctrl" \
-  "wifi2g: wifi@0,0:realtek,preserve-xtal-trim"; do
-  node=${prop_pair%%:realtek*}; prop=${prop_pair#*:}
-  node=${node%:*}
+  "wifi5g: wifi@0,0|realtek,preserve-xtal-si-ctrl" \
+  "wifi2g: wifi@0,0|realtek,preserve-xtal-trim"; do
+  node=${prop_pair%%|*}; prop=${prop_pair##*|}
   awk -v n="$node" -v p="$prop" 'index($0,n){f=1} f && index($0,p){ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
     "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
     || { echo "ERROR: DTS node '$node' missing '$prop' (XTAL cold-start regression)" >&2; exit 1; }
