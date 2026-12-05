@@ -349,7 +349,7 @@ jobs:
           # defconfig 会静默丢掉未被 profile 点名的包，重新断言后再次 defconfig
           # refactor 包名：rtl9617c-pon-control / luci-app-rtl9617c-pon（非 tyfza1-*）
           # kmod-nft-fullcone：968f03f 新基线开启的 fullcone NAT（内核模块），firewall4 patch 默认 option fullcone 1
-          for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd fitblk \
+          for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-ssl uhttpd fitblk \
                      luci-theme-argon kmod-nft-fullcone luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
@@ -382,7 +382,7 @@ jobs:
           echo "===== hard assertions ====="
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE 未启用" >&2; exit 1; }
-          for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd fitblk \
+          for sym in rtl9617c-pon-control luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-ssl uhttpd fitblk \
                      luci-theme-argon kmod-nft-fullcone luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
@@ -663,7 +663,7 @@ jobs:
           for sym in CONFIG_PACKAGE_fitblk CONFIG_PACKAGE_rtl9617c-pon-control \
                      CONFIG_PACKAGE_luci-theme-argon CONFIG_PACKAGE_tailscale \
                      CONFIG_PACKAGE_kmod-nft-fullcone CONFIG_PACKAGE_luci-app-rtl9617c-qos-v2 \
-                     CONFIG_PACKAGE_tc-tiny; do
+                     CONFIG_PACKAGE_luci-app-rtl9617c-pe CONFIG_PACKAGE_tc-tiny; do
             grep -q "^${sym}=y$" "$C" || { echo "ERROR: $sym 缺失" >&2; exit 1; }
           done
           echo "  OK   Config 关键符号（含 fullcone NAT 开启）"
@@ -1373,7 +1373,7 @@ jobs:
           echo "CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y" >> .config
           make defconfig
           for sym in wpad-openssl hostapd-common iw wireless-tools \
-                     rtl9617c-pon-control luci-app-rtl9617c-pon luci-ssl uhttpd \
+                     rtl9617c-pon-control luci-app-rtl9617c-pon luci-app-rtl9617c-pe luci-ssl uhttpd \
                      fitblk tailscale kmod-rtw89-pci kmod-rtw89-8852ce \
                      kmod-rtw89-8192xbe rtl8852ce-ap-firmware \
                      rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
@@ -1387,7 +1387,7 @@ jobs:
           make defconfig
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
-          for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control \
+          for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control luci-app-rtl9617c-pe \
                      luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
