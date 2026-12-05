@@ -18,8 +18,8 @@ done
 DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
 grep -q 'mirrors.pku.edu.cn/immortalwrt' "$DF" \
   || { echo "ERROR: 镜像缺北大 ImmortalWrt 源" >&2; exit 1; }
-grep -q 'mirrors.ustc.edu.cn/openwrt' "$DF" \
-  || { echo "ERROR: 镜像缺 USTC OpenWrt 源" >&2; exit 1; }
+grep -q 'mirrors.nju.edu.cn/immortalwrt' "$DF" \
+  || { echo "ERROR: 镜像缺南大 ImmortalWrt 源" >&2; exit 1; }
 echo "  OK   国内双镜像源"
 
 CG="$ROOT/bin/config_generate"

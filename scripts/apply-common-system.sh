@@ -70,23 +70,27 @@ done
 echo "  OK   双公钥已注入（openwrt-snapshots + immortalwrt-25.12）"
 
 # ---- 4. 国内双镜像源（a53；kmod-* 仍需同批 packages）----
+# ---- 4. 国内双镜像源（a53；kmod-* 仍需同批 packages）----
+# 2026-12-05: USTC OpenWrt snapshots 的 packages.adb 返回 301 跳转官方
+# downloads.openwrt.org，apk 不跟随跨站重定向会报签名/拉取错。改用
+# 南京大学镜像的 ImmortalWrt 25.12-SNAPSHOT：与北大逐字节一致、直连 200、无跳转。
 mkdir -p "$ROOT/files/etc/apk/repositories.d"
 {
   echo '# 由 scripts/apply-common-system.sh 生成：三机型统一国内双镜像源'
-  echo "# 公钥 /etc/apk/keys/openwrt-snapshots.pem + immortalwrt-25.12.pem"
+  echo "# 公钥 /etc/apk/keys/immortalwrt-25.12.pem（openwrt-snapshots.pem 备用）"
   echo "# kmod-* 请勿从镜像安装（内核 ABI 不同），使用同批 packages"
   echo "# 镜像 A：北大 ImmortalWrt 25.12-SNAPSHOT"
   for f in $FEEDS; do
     echo "https://mirrors.pku.edu.cn/immortalwrt/releases/25.12-SNAPSHOT/packages/$ARCH/$f/packages.adb"
   done
-  echo "# 镜像 B：USTC OpenWrt snapshots"
+  echo "# 镜像 B：南京大学 ImmortalWrt 25.12-SNAPSHOT（直连无跳转）"
   for f in $FEEDS; do
-    echo "https://mirrors.ustc.edu.cn/openwrt/snapshots/packages/$ARCH/$f/packages.adb"
+    echo "https://mirrors.nju.edu.cn/immortalwrt/releases/25.12-SNAPSHOT/packages/$ARCH/$f/packages.adb"
   done
 } > "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
 grep -q 'mirrors.pku.edu.cn/immortalwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
-grep -q 'mirrors.ustc.edu.cn/openwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
-echo "  OK   distfeeds：北大 ImmortalWrt ×5 + USTC OpenWrt snapshots ×5（$ARCH）"
+grep -q 'mirrors.nju.edu.cn/immortalwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
+echo "  OK   distfeeds：北大 ImmortalWrt ×5 + 南大 ImmortalWrt ×5（$ARCH）"
 
 # ---- 5. LuCI 首页：温度 / 型号统一化(网口类别+频率+占用) ----
 mkdir -p "$ROOT/files/www/luci-static/resources/view/status/include" \

@@ -642,7 +642,7 @@ jobs:
           done
           grep -q "cn.ntp.org.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "ntp.fudan.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
-          grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
+          ! grep -q "mirrors.ustc.edu.cn" "$GITHUB_WORKSPACE/scripts/apply-common-system.sh"
           grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
             || { echo "ERROR: 首页型号未统一化（缺 网口类别/频率/占用 括号格式）" >&2; exit 1; }
           ! grep -q "_('CPU 使用率')" "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
@@ -802,12 +802,12 @@ jobs:
             echo "  OK   distfeeds: 自定义 apk 源，有效行 $nfeed（跳过北大镜像计数）"
           else
             npku=$(grep -c 'mirrors\.pku\.edu\.cn/immortalwrt/releases/25\.12-SNAPSHOT/packages/aarch64_cortex-a53/' "$DF" || true)
-            nustc=$(grep -c 'mirrors\.ustc\.edu\.cn/openwrt/snapshots/packages/aarch64_cortex-a53/' "$DF" || true)
+            nnju=$(grep -c 'mirrors\.nju\.edu\.cn/immortalwrt/releases/25\.12-SNAPSHOT/packages/aarch64_cortex-a53/' "$DF" || true)
             [ "$npku" = 5 ] || { echo "::error::distfeeds 里北大 25.12 源 $npku 条 != 5"; exit 1; }
-            [ "$nustc" = 5 ] || { echo "::error::distfeeds 里 USTC snapshots 源 $nustc 条 != 5"; exit 1; }
+            [ "$nnju" = 5 ] || { echo "::error::distfeeds 里南大 ImmortalWrt 源 $nnju 条 != 5"; exit 1; }
             grep -v '^[[:space:]]*#' "$DF" | grep -q 'aarch64_cortex-a55' \
               && { echo "::error::distfeeds 有效源指向了 aarch64_cortex-a55（refactor 应为 a53）"; exit 1; }
-            echo "  OK   distfeeds: 北大 ImmortalWrt ×$npku + USTC OpenWrt ×$nustc（aarch64_cortex-a53）"
+            echo "  OK   distfeeds: 北大 ImmortalWrt ×$npku + 南大 ImmortalWrt ×$nnju（aarch64_cortex-a53）"
           fi
 
           # refactor 编译架构就是 aarch64_cortex-a53（与镜像源目录一致），
@@ -1518,8 +1518,8 @@ jobs:
           DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
           grep -q 'mirrors.pku.edu.cn/immortalwrt' "$DF" \
             || { echo "ERROR: 镜像缺北大 ImmortalWrt 源" >&2; exit 1; }
-          grep -q 'mirrors.ustc.edu.cn/openwrt' "$DF" \
-            || { echo "ERROR: 镜像缺 USTC OpenWrt 源" >&2; exit 1; }
+          grep -q 'mirrors.nju.edu.cn/immortalwrt' "$DF" \
+            || { echo "ERROR: 镜像缺南大 ImmortalWrt 源" >&2; exit 1; }
           grep -q "zonename='Asia/Shanghai'" "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像时区不是 Asia/Shanghai" >&2; exit 1; }
           grep -q "system.ntp.server='cn.ntp.org.cn'" "$ROOT/bin/config_generate" \
