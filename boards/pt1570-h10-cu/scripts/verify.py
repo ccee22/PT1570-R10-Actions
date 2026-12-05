@@ -82,8 +82,26 @@ check("&pcie1_port" in dts and "wifi2g: wifi@0,0" in dts,
 check("pci10ec,c852" in dts, "DTS 5G node pci10ec,c852")
 check("pci10ec,0192" in dts, "DTS 2.4G node pci10ec,0192")
 check("realtek,ap-firmware" in dts, "DTS requests AP firmware variant")
-check(dts.count("realtek,rfe-type = <54>") >= 2,
-      "DTS sets realtek,rfe-type = <54> on both radios")
+# 2026-12-05: H10-CU 2.4G (RTL8192XB) also has no external FEM like R10, so it
+# must use the iFEM rfe 50 tables; 5G (8852C) stays eFEM RFE54. Mismatch would
+# leave the CN 2.4G CCK capped at 15 dBm.
+def _node(text, label):
+    i = text.find(label)
+    if i < 0:
+        return ""
+    j = text.find("};", i)
+    return text[i:j if j > 0 else len(text)]
+
+check("realtek,rfe-type = <50>" in _node(dts, "wifi2g: wifi@0,0"),
+      "DTS 2.4G node rfe-type = <50> (H10-CU iFEM, no external FEM)")
+check("realtek,rfe-type = <54>" in _node(dts, "wifi5g: wifi@0,0"),
+      "DTS 5G node rfe-type = <54> (eFEM)")
+# Patch 140 re-applies AP-FW chip TX power at AP start and includes iFEM.
+txpwr_fix = read(SRC / "package/kernel/mac80211/patches/rtl" /
+                 "140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch")
+check("rtw89_is_8192xb_ifem" in txpwr_fix
+      and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
+      "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
 # 2026-12-05: 上游 XTAL 保留补丁 113/123 用 of_machine_is_compatible() 精确
 # 匹配 youhua,pt1570-h10-cu-2p5g（上游原生 H10-CU compatible 首项）。
 # rtw89-exp 变体必须保留该条目，否则 XTAL SI 0x08 被清零、冷启动晶振偏移。

@@ -44,6 +44,22 @@ for xtal_patch in \
     || { echo "ERROR: XTAL patch $xtal_patch lost h10-cu-2p5g guard" >&2; exit 1; }
 done
 echo "  verified upstream XTAL patches 113/123 (h10-cu-2p5g guard)"
+
+# --- 4b) 2.4G iFEM TX power fix (same no-eFEM hardware as PT1570-R10) ---
+# H10-CU 2.4G (RTL8192XB) also has no external FEM; DTS now uses rfe-type 50.
+# Upstream 131 excludes rfe_type<51 from the limit-table clear, so the CN
+# 2.4G CCK stays capped at 15 dBm. Patch 140 re-applies chip TX power at AP
+# start and includes iFEM (caps at 20 dBm). Context taken after patch 131.
+TXPWR_FIX="$ASSETS/patches/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+[ -f "$TXPWR_FIX" ] \
+  || { echo "ERROR: 2.4G txpwr fix patch asset missing: $TXPWR_FIX" >&2; exit 1; }
+[ -f "$RTL_PATCHES/131-wifi-rtw89-ap-ra-and-txpwr.patch" ] \
+  || { echo "ERROR: upstream patch 131 missing; 140 would not apply" >&2; exit 1; }
+cp -f "$TXPWR_FIX" "$RTL_PATCHES/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+grep -q 'rtw89_is_8192xb_ifem' "$RTL_PATCHES/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch" \
+  || { echo "ERROR: 140 txpwr fix patch copy failed" >&2; exit 1; }
+echo "  injected 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (2.4G iFEM 20 dBm)"
+
 # 2026-12-03: latest refactor adds WFO (WiFi HW offload) RX-path fixes --
 # multi-AP flush/IPS, offloaded RX rate, PPDU_STAT mac_id, A-MSDU checksum,
 # RCU unbind race. These target the "AP up but no RX/auth frames" symptom.
@@ -193,17 +209,17 @@ open(p,'w', encoding='utf-8', newline='\n').write(s)
 print("  whitelisted board in platform.sh")
 PY
 
-# --- 4a) inject apk repository signing keys (OpenWrt snapshot + ImmortalWrt) ---
-# Both keyrings are baked so the image trusts either official OpenWrt snapshot
-# feeds or ImmortalWrt 25.12 mirrors; see boards/<board>/files/etc/apk/keys/.
+# --- 4a) inject apk repository signing keys (snapshot + ImmortalWrt + OpenWrt 25.12) ---
+# All keyrings are baked so the image trusts OpenWrt snapshot / ImmortalWrt 25.12
+# mirrors / OpenWrt 25.12.0 releases feeds; see boards/<board>/files/etc/apk/keys/.
 KEYS_SRC="$ASSETS/files/etc/apk/keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"
 cp -f "$KEYS_SRC"/*.pem "$KEYS_DST"/
-for k in openwrt-snapshots.pem immortalwrt-25.12.pem; do
+for k in openwrt-snapshots.pem immortalwrt-25.12.pem openwrt-25.12.pem; do
   [ -s "$KEYS_DST/$k" ] || { echo "ERROR: apk key $k not injected" >&2; exit 1; }
 done
-echo "  injected 2 apk keys (openwrt-snapshots + immortalwrt-25.12)"
+echo "  injected 3 apk keys (openwrt-snapshots + immortalwrt-25.12 + openwrt-25.12)"
 
 # --- 4) inject wireless overlay into rootfs files/ ---
 # OpenWrt copies <source>/files/ into the rootfs; place standard mac80211 config there

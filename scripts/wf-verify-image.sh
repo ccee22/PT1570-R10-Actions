@@ -7,7 +7,7 @@ set -e
 ROOT="${1:-}"
 [ -n "$ROOT" ] && [ -d "$ROOT" ] || { echo "ERROR: rootfs dir missing: $ROOT" >&2; exit 1; }
 
-for k in openwrt-snapshots.pem immortalwrt-25.12.pem; do
+for k in openwrt-snapshots.pem immortalwrt-25.12.pem openwrt-25.12.pem; do
   [ -s "$ROOT/etc/apk/keys/$k" ] \
     || { echo "ERROR: 镜像缺 apk key $k" >&2; exit 1; }
   head -1 "$ROOT/etc/apk/keys/$k" | grep -q 'BEGIN PUBLIC KEY' \
@@ -18,9 +18,9 @@ done
 DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
 grep -q 'mirrors.pku.edu.cn/immortalwrt' "$DF" \
   || { echo "ERROR: 镜像缺北大 ImmortalWrt 源" >&2; exit 1; }
-grep -q 'mirrors.nju.edu.cn/immortalwrt' "$DF" \
-  || { echo "ERROR: 镜像缺南大 ImmortalWrt 源" >&2; exit 1; }
-echo "  OK   国内双镜像源"
+grep -q 'mirrors.tuna.tsinghua.edu.cn/openwrt/releases/25.12.0' "$DF" \
+  || { echo "ERROR: 镜像缺清华 OpenWrt 25.12.0 源" >&2; exit 1; }
+echo "  OK   国内双镜像源（ImmortalWrt + OpenWrt）"
 
 CG="$ROOT/bin/config_generate"
 grep -q "zonename='Asia/Shanghai'" "$CG" \

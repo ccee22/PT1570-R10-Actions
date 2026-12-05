@@ -793,6 +793,12 @@ jobs:
           cmp -s "$KEY2_SRC" "$KEY2_DST" || { echo "::error::镜像内 openwrt-snapshots.pem 与资产不一致"; exit 1; }
           echo "  OK   apk key: openwrt-snapshots.pem ($(stat -c %s "$KEY2_DST") B)"
 
+          KEY3_SRC="$ASSETS/files/etc/apk/keys/openwrt-25.12.pem"
+          KEY3_DST="$ROOT/etc/apk/keys/openwrt-25.12.pem"
+          [ -f "$KEY3_DST" ] || { echo "::error::镜像缺少 apk 索引公钥 openwrt-25.12.pem"; exit 1; }
+          cmp -s "$KEY3_SRC" "$KEY3_DST" || { echo "::error::镜像内 openwrt-25.12.pem 与资产不一致"; exit 1; }
+          echo "  OK   apk key: openwrt-25.12.pem ($(stat -c %s "$KEY3_DST") B)"
+
           DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
           [ -f "$DF" ] || { echo "::error::镜像缺少 distfeeds.list"; exit 1; }
           nfeed=$(grep -vc '^[[:space:]]*#' "$DF" || true)
@@ -802,12 +808,12 @@ jobs:
             echo "  OK   distfeeds: 自定义 apk 源，有效行 $nfeed（跳过北大镜像计数）"
           else
             npku=$(grep -c 'mirrors\.pku\.edu\.cn/immortalwrt/releases/25\.12-SNAPSHOT/packages/aarch64_cortex-a53/' "$DF" || true)
-            nnju=$(grep -c 'mirrors\.nju\.edu\.cn/immortalwrt/releases/25\.12-SNAPSHOT/packages/aarch64_cortex-a53/' "$DF" || true)
-            [ "$npku" = 5 ] || { echo "::error::distfeeds 里北大 25.12 源 $npku 条 != 5"; exit 1; }
-            [ "$nnju" = 5 ] || { echo "::error::distfeeds 里南大 ImmortalWrt 源 $nnju 条 != 5"; exit 1; }
+            notuna=$(grep -c 'mirrors\.tuna\.tsinghua\.edu\.cn/openwrt/releases/25\.12\.0/packages/aarch64_cortex-a53/' "$DF" || true)
+            [ "$npku" = 5 ] || { echo "::error::distfeeds 里北大 ImmortalWrt 源 $npku 条 != 5"; exit 1; }
+            [ "$notuna" = 5 ] || { echo "::error::distfeeds 里清华 OpenWrt 25.12.0 源 $notuna 条 != 5"; exit 1; }
             grep -v '^[[:space:]]*#' "$DF" | grep -q 'aarch64_cortex-a55' \
               && { echo "::error::distfeeds 有效源指向了 aarch64_cortex-a55（refactor 应为 a53）"; exit 1; }
-            echo "  OK   distfeeds: 北大 ImmortalWrt ×$npku + 南大 ImmortalWrt ×$nnju（aarch64_cortex-a53）"
+            echo "  OK   distfeeds: 北大 ImmortalWrt ×$npku + 清华 OpenWrt 25.12.0 ×$notuna（aarch64_cortex-a53）"
           fi
 
           # refactor 编译架构就是 aarch64_cortex-a53（与镜像源目录一致），
@@ -1508,7 +1514,7 @@ jobs:
           ROOT=$(ls -d build_dir/target-*/root-rtl9617c* 2>/dev/null | head -1)
           bash "$GITHUB_WORKSPACE/scripts/wf-verify-image.sh" "$ROOT"
           [ -n "$ROOT" ] || { echo "ERROR: rootfs dir not found for apk key check" >&2; exit 1; }
-          for k in openwrt-snapshots.pem immortalwrt-25.12.pem; do
+          for k in openwrt-snapshots.pem immortalwrt-25.12.pem openwrt-25.12.pem; do
             [ -s "$ROOT/etc/apk/keys/$k" ] \
               || { echo "ERROR: image missing apk key $k" >&2; exit 1; }
             head -1 "$ROOT/etc/apk/keys/$k" | grep -q 'BEGIN PUBLIC KEY' \
@@ -1518,8 +1524,8 @@ jobs:
           DF="$ROOT/etc/apk/repositories.d/distfeeds.list"
           grep -q 'mirrors.pku.edu.cn/immortalwrt' "$DF" \
             || { echo "ERROR: 镜像缺北大 ImmortalWrt 源" >&2; exit 1; }
-          grep -q 'mirrors.nju.edu.cn/immortalwrt' "$DF" \
-            || { echo "ERROR: 镜像缺南大 ImmortalWrt 源" >&2; exit 1; }
+          grep -q 'mirrors.tuna.tsinghua.edu.cn/openwrt/releases/25.12.0' "$DF" \
+            || { echo "ERROR: 镜像缺清华 OpenWrt 25.12.0 源" >&2; exit 1; }
           grep -q "zonename='Asia/Shanghai'" "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像时区不是 Asia/Shanghai" >&2; exit 1; }
           grep -q "system.ntp.server='cn.ntp.org.cn'" "$ROOT/bin/config_generate" \

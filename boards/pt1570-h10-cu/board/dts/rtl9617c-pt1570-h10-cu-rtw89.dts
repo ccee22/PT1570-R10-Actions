@@ -260,7 +260,10 @@
 	wifi2g: wifi@0,0 {
 		compatible = "pci10ec,0192";
 		reg = <0x0000 0 0 0 0>;
-		realtek,rfe-type = <54>;
+		/* 2.4G has no external FEM (iFEM), like PT1570-R10: rfe 50, not
+		 * the eFEM RFE54 tables (wrong TX swing/gain/PA GPIO routing).
+		 * Patch 140 re-applies AP-FW TX power and includes iFEM. */
+		realtek,rfe-type = <50>;
 		nvmem-cells = <&wifi_cal_radio1>;
 		nvmem-cell-names = "wifi-calibration";
 	};

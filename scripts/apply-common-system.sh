@@ -4,8 +4,8 @@
 # 统一以下六项，三块板完全一致：
 #   1. 时区 Asia/Shanghai（config_generate + 首启配置）
 #   2. NTP：cn.ntp.org.cn + ntp.fudan.edu.cn
-#   3. 双公钥：openwrt-snapshots.pem + immortalwrt-25.12.pem
-#   4. 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT + USTC OpenWrt snapshots
+#   3. 三公钥：openwrt-snapshots.pem + immortalwrt-25.12.pem + openwrt-25.12.pem
+#   4. 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT + 清华 OpenWrt 25.12.0
 #   5. LuCI 首页：CPU / PON 温度、型号统一化(网口类别/CPU频率/占用并入型号括号)
 #   6. 三机型默认 LAN 统一 192.168.1.1/24（2026-12-04 用户指定改回默认）
 #   7. 首启显式启用 dnsmasq DHCPv4 + 迁移历史 LAN 地址（sysupgrade 防回退）
@@ -61,36 +61,40 @@ echo "  OK   config_generate 默认 LAN IP=192.168.1.1（三机型统一）"
 
 # ---- 3. 双公钥（集中资产，覆盖三板各自副本，避免漂移）----
 mkdir -p "$ROOT/files/etc/apk/keys"
-for k in openwrt-snapshots.pem immortalwrt-25.12.pem; do
+for k in openwrt-snapshots.pem immortalwrt-25.12.pem openwrt-25.12.pem; do
   cp -f "$HERE/apk-keys/$k" "$ROOT/files/etc/apk/keys/$k"
   [ -s "$ROOT/files/etc/apk/keys/$k" ] || { echo "ERROR: 公钥 $k 缺失" >&2; exit 1; }
   head -1 "$ROOT/files/etc/apk/keys/$k" | grep -q 'BEGIN PUBLIC KEY' \
     || { echo "ERROR: 公钥 $k 非 PEM 格式" >&2; exit 1; }
 done
-echo "  OK   双公钥已注入（openwrt-snapshots + immortalwrt-25.12）"
+echo "  OK   三公钥已注入（openwrt-snapshots + immortalwrt-25.12 + openwrt-25.12）"
 
 # ---- 4. 国内双镜像源（a53；kmod-* 仍需同批 packages）----
-# ---- 4. 国内双镜像源（a53；kmod-* 仍需同批 packages）----
-# 2026-12-05: USTC OpenWrt snapshots 的 packages.adb 返回 301 跳转官方
-# downloads.openwrt.org，apk 不跟随跨站重定向会报签名/拉取错。改用
-# 南京大学镜像的 ImmortalWrt 25.12-SNAPSHOT：与北大逐字节一致、直连 200、无跳转。
+# 2026-12-05 晚修订：原「北大 + 南大」两个都是 ImmortalWrt，缺 OpenWrt 官方源。
+# USTC 的 OpenWrt snapshots packages.adb 返回 301 跳官方，apk 不跟随会失败；
+# 国内主流镜像均不镜像 OpenWrt snapshots 的 apk。改用清华镜像的
+# OpenWrt 25.12.0 正式版 releases（base/luci/packages/routing/telephony 五个
+# feed 直连 200、无跳转、真 packages.adb），签名由新注入的
+# openwrt-25.12.pem（OpenWrt keyring 官方 EC 公钥）信任。设备实测：
+# apk update OK 937 packages，无 UNTRUSTED 警告。保留北大 ImmortalWrt 作源 A。
 mkdir -p "$ROOT/files/etc/apk/repositories.d"
 {
   echo '# 由 scripts/apply-common-system.sh 生成：三机型统一国内双镜像源'
-  echo "# 公钥 /etc/apk/keys/immortalwrt-25.12.pem（openwrt-snapshots.pem 备用）"
+  echo "# 源 A 公钥 /etc/apk/keys/immortalwrt-25.12.pem"
+  echo "# 源 B 公钥 /etc/apk/keys/openwrt-25.12.pem（openwrt-snapshots.pem 备用）"
   echo "# kmod-* 请勿从镜像安装（内核 ABI 不同），使用同批 packages"
   echo "# 镜像 A：北大 ImmortalWrt 25.12-SNAPSHOT"
   for f in $FEEDS; do
     echo "https://mirrors.pku.edu.cn/immortalwrt/releases/25.12-SNAPSHOT/packages/$ARCH/$f/packages.adb"
   done
-  echo "# 镜像 B：南京大学 ImmortalWrt 25.12-SNAPSHOT（直连无跳转）"
+  echo "# 镜像 B：清华 OpenWrt 25.12.0 正式版（直连无跳转）"
   for f in $FEEDS; do
-    echo "https://mirrors.nju.edu.cn/immortalwrt/releases/25.12-SNAPSHOT/packages/$ARCH/$f/packages.adb"
+    echo "https://mirrors.tuna.tsinghua.edu.cn/openwrt/releases/25.12.0/packages/$ARCH/$f/packages.adb"
   done
 } > "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
 grep -q 'mirrors.pku.edu.cn/immortalwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
-grep -q 'mirrors.nju.edu.cn/immortalwrt' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
-echo "  OK   distfeeds：北大 ImmortalWrt ×5 + 南大 ImmortalWrt ×5（$ARCH）"
+grep -q 'mirrors.tuna.tsinghua.edu.cn/openwrt/releases/25.12.0' "$ROOT/files/etc/apk/repositories.d/distfeeds.list"
+echo "  OK   distfeeds：北大 ImmortalWrt ×5 + 清华 OpenWrt 25.12.0 ×5（$ARCH）"
 
 # ---- 5. LuCI 首页：温度 / 型号统一化(网口类别+频率+占用) ----
 mkdir -p "$ROOT/files/www/luci-static/resources/view/status/include" \
