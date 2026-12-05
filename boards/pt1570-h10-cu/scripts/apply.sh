@@ -47,9 +47,9 @@ for pair in \
   echo "  verified $pf carries DTB gate '$prop'"
 done
 for prop_pair in \
-  "wifi5g: wifi@0,0:realtek,preserve-xtal-si-ctrl" \
-  "wifi2g: wifi@0,0:realtek,preserve-xtal-trim"; do
-  node=${prop_pair%%:realtek*}; prop=${prop_pair#*:}; node=${node%:*}
+  "wifi5g: wifi@0,0|realtek,preserve-xtal-si-ctrl" \
+  "wifi2g: wifi@0,0|realtek,preserve-xtal-trim"; do
+  node=${prop_pair%%|*}; prop=${prop_pair##*|}
   awk -v n="$node" -v p="$prop" 'index($0,n){f=1} f && index($0,p){ok=1; exit} f && /^[[:space:]]*};/{exit} END{exit ok?0:1}' \
     "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" \
     || { echo "ERROR: DTS node '$node' missing '$prop' (XTAL cold-start regression)" >&2; exit 1; }
