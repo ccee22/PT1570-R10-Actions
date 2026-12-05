@@ -197,35 +197,42 @@
 	status = "okay";
 
 	ethernet-ports {
-		/* U-Boot authoritative map: p0->PHY1, p1->PHY2, p2->PHY3, p3->PHY4 */
+		/* 4x GbE internal PHY. Hardware MAC port order is REVERSED vs panel silk:
+		 * port0(phy1)=LAN4 (rightmost) .. port3(phy4)=LAN1 (verified on-device:
+		 * lan1 was jack 4). PHY wiring is fixed -- do NOT swap phy-handles (that
+		 * breaks the data path: link up but rx_packets=0). Fix at the naming layer
+		 * instead: label + base_mac reversed so netdev lan1..lan4 match panel
+		 * jacks 1..4. rtl_ni_port_create() uses the DTS label as netdev name.
+		 * LED_EPHY0..3 already follow panel jacks 1..4.
+		 */
 		port@0 {
 			reg = <0>;
-			label = "lan1";
-			nvmem-cells = <&base_mac 1>;
+			label = "lan4";
+			nvmem-cells = <&base_mac 4>;
 			nvmem-cell-names = "mac-address";
 			phy-mode = "internal";
 			phy-handle = <&phy1>;
 		};
 		port@1 {
 			reg = <1>;
-			label = "lan2";
-			nvmem-cells = <&base_mac 2>;
+			label = "lan3";
+			nvmem-cells = <&base_mac 3>;
 			nvmem-cell-names = "mac-address";
 			phy-mode = "internal";
 			phy-handle = <&phy2>;
 		};
 		port@2 {
 			reg = <2>;
-			label = "lan3";
-			nvmem-cells = <&base_mac 3>;
+			label = "lan2";
+			nvmem-cells = <&base_mac 2>;
 			nvmem-cell-names = "mac-address";
 			phy-mode = "internal";
 			phy-handle = <&phy3>;
 		};
 		port@3 {
 			reg = <3>;
-			label = "lan4";
-			nvmem-cells = <&base_mac 4>;
+			label = "lan1";
+			nvmem-cells = <&base_mac 1>;
 			nvmem-cell-names = "mac-address";
 			phy-mode = "internal";
 			phy-handle = <&phy4>;
