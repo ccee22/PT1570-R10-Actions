@@ -135,6 +135,19 @@ check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
       and "0x1fc00000" in dts and "no-map;" in dts,
       "DTS reserved-memory has pe-atu-shadow no-map (WFO ATU window isolation)")
 
+# 2026-12-06: the actual hard-hang root cause. Upstream ni_qm.c gates the WFO
+# buffer-pool layout (DDR bufs 9292 / BID base 7092) on TYFZA1 only, but the
+# 132 patch enables the WFO datapath by chip_id with no board check. On H10-CU
+# the two disagreed, so WFO RX wrote into BID ranges sized for the non-WFO
+# layout and collided with the LAN deep queue under wired load.
+# Verified on-device: unloading rtl9617c_wfo alone makes the hang disappear.
+ni_qm = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
+             "realtek/rtl9617c/ni/ni_qm.c")
+check("youhua,pt1570-h10-cu-rtw89-exp" in ni_qm,
+      "ni_qm.c WFO gate covers h10-cu-rtw89-exp (NI/WFO layout aligned)")
+check("tianyi,tyfza1-2p5g" in ni_qm,
+      "ni_qm.c WFO gate still covers upstream TYFZA1")
+
 # 4) Early firmware fallback + regulatory database.
 check('CONFIG_EXTRA_FIRMWARE="rtw89/rtw8852c_fw.bin' in cfg,
       "rtw89 fallback firmware baked into kernel")

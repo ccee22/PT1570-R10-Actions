@@ -181,6 +181,17 @@ for name, want in expected.items():
           % (name, fmt, want, len(data), len(suits)))
 PY
 
+# --- 0b) NI buffer-pool layout must match the WFO datapath (2026-12-06) ---
+# Upstream gates the WFO pool layout on TYFZA1 only, while the 132 patch turns
+# WFO on by chip_id. On H10-CU that mismatch made WFO RX collide with the LAN
+# deep queue and hang the box under wired load (verified: unloading
+# rtl9617c_wfo alone removes the hang). Extend the gate to this board.
+python3 "$ASSETS/scripts/patch_ni_wfo_gate.py" "$SRC"
+grep -q 'youhua,pt1570-h10-cu-rtw89-exp' \
+  "$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c" \
+  || { echo "ERROR: NI WFO gate patch did not land" >&2; exit 1; }
+echo "  verified NI WFO gate covers h10-cu-rtw89-exp"
+
 # --- 1) inject DTS ---
 cp -f "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" "$DTS_DIR/rtl9617c-pt1570-h10-cu-rtw89.dts"
 echo "  injected DTS"
