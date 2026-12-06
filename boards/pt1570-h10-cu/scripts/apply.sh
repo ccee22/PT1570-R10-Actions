@@ -181,6 +181,17 @@ for name, want in expected.items():
           % (name, fmt, want, len(data), len(suits)))
 PY
 
+# --- 0b) NI buffer-pool layout must match the WFO datapath (2026-12-06) ---
+# Upstream gates the WFO pool layout on TYFZA1 only, while the 132 patch turns
+# WFO on by chip_id. On H10-CU that mismatch made WFO RX collide with the LAN
+# deep queue and hang the box under wired load (verified: unloading
+# rtl9617c_wfo alone removes the hang). Extend the gate to this board.
+python3 "$ASSETS/scripts/patch_ni_wfo_gate.py" "$SRC"
+grep -q 'youhua,pt1570-h10-cu-rtw89-exp' \
+  "$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c" \
+  || { echo "ERROR: NI WFO gate patch did not land" >&2; exit 1; }
+echo "  verified NI WFO gate covers h10-cu-rtw89-exp"
+
 # --- 1) inject DTS ---
 cp -f "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" "$DTS_DIR/rtl9617c-pt1570-h10-cu-rtw89.dts"
 echo "  injected DTS"
@@ -238,6 +249,19 @@ echo "  injected 3 apk keys (openwrt-snapshots + immortalwrt-25.12 + openwrt-25.
 mkdir -p "$SRC/files/etc/config"
 cp -f "$ASSETS/files/etc/config/wireless" "$SRC/files/etc/config/wireless"
 echo "  injected wireless overlay"
+
+# --- 4b-LED) 面板灯 uci-defaults 必须随镜像下发 ---
+# board_name 是 youhua,pt1570-h10-cu-rtw89-exp，上游 board.d/01_leds 只匹配
+# tianyi,tyfza1-2p5g / youhua,pt1500-h10*，不会为 CU 生成正确的面板灯 trigger。
+# 93-pt1570-h10-cu-leds 是唯一修复（2026-12-04 实机验证：EPHY3 双绑、EPHY0
+# 幽灵绑定、2.5G PHY 灯常亮）。rtw89 板没有 `cp -a files/.` 整体拷贝，必须
+# 在此显式注入，否则该脚本永远不进镜像（此前一直如此）。
+mkdir -p "$SRC/files/etc/uci-defaults"
+LED_UCI_SRC="$ASSETS/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+[ -f "$LED_UCI_SRC" ] || { echo "ERROR: 93-pt1570-h10-cu-leds asset missing" >&2; exit 1; }
+cp -f "$LED_UCI_SRC" "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+chmod 0755 "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
+echo "  injected 93-pt1570-h10-cu-leds (panel LED convergence)"
 
 # --- 4b) register board in board.d so preinit initializes LAN/PON ---
 python3 - "$SRC" <<'PY'
@@ -317,4 +341,6 @@ grep -q 'realtek,ap-firmware' "$DTS_ASSET" \
   || { echo "ERROR: 8852C AP firmware DT property missing" >&2; exit 1; }
 grep -q 'realtek,rfe-type = <54>' "$DTS_ASSET" \
   || { echo "ERROR: RFE54 DT property missing" >&2; exit 1; }
+[ -f "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds" ] \
+  || { echo "ERROR: LED uci-defaults 未注入源树 files/etc/uci-defaults/" >&2; exit 1; }
 echo "  all injections verified"

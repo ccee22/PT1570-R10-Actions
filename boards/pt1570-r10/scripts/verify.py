@@ -132,6 +132,13 @@ check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
 check('volname = "factory"' in dts, "DTS factory UBI volume")
 check(dts.count("nvmem-cells = <&wifi_cal_") >= 2,
       "DTS wifi nodes bind calibration nvmem cells")
+# 2026-12-06: WFO hard-hang root cause — reserved-memory must carry the
+# pe-atu-shadow no-map region so PE0/PE1 ATU windows never clobber Linux
+# skb/DMA pools (TYFZA1 / upstream have this node; our exp variant was
+# missing it and locked up on WiFi traffic).
+check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
+      and "0x1fc00000" in dts and "no-map;" in dts,
+      "DTS reserved-memory has pe-atu-shadow no-map (WFO ATU window isolation)")
 
 # 4) LAN ports: 0..3 + per-port MAC binding (upstream e23dc7d6fb/8eb4e46287).
 for i in range(4):

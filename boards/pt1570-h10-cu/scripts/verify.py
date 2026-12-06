@@ -127,6 +127,32 @@ check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
 check('volname = "factory"' in dts, "DTS factory UBI volume")
 check(dts.count("nvmem-cells = <&wifi_cal_") >= 2,
       "DTS wifi nodes bind calibration nvmem cells")
+# 2026-12-06: WFO hard-hang root cause — reserved-memory must carry the
+# pe-atu-shadow no-map region so PE0/PE1 ATU windows never clobber Linux
+# skb/DMA pools (TYFZA1 / upstream H10-CU have this node; our exp variant
+# was missing it and locked up on WiFi traffic).
+check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
+      and "0x1fc00000" in dts and "no-map;" in dts,
+      "DTS reserved-memory has pe-atu-shadow no-map (WFO ATU window isolation)")
+
+# 2026-12-06: the actual hard-hang root cause. Upstream ni_qm.c gates the WFO
+# buffer-pool layout (DDR bufs 9292 / BID base 7092) on TYFZA1 only, but the
+# 132 patch enables the WFO datapath by chip_id with no board check. On H10-CU
+# the two disagreed, so WFO RX wrote into BID ranges sized for the non-WFO
+# layout and collided with the LAN deep queue under wired load.
+# Verified on-device: unloading rtl9617c_wfo alone makes the hang disappear.
+ni_qm = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
+             "realtek/rtl9617c/ni/ni_qm.c")
+check("youhua,pt1570-h10-cu-rtw89-exp" in ni_qm,
+      "ni_qm.c WFO gate covers h10-cu-rtw89-exp (NI/WFO layout aligned)")
+check("tianyi,tyfza1-2p5g" in ni_qm,
+      "ni_qm.c WFO gate still covers upstream TYFZA1")
+
+# 2026-12-06: 93-pt1570-h10-cu-leds existed since 2026-12-04 but was never
+# injected (rtw89 boards have no blanket `cp -a files/.`; H10-CU apply.sh only
+# copied wireless + apk/keys), so the three panel-LED faults were still live.
+check((SRC / "files/etc/uci-defaults/93-pt1570-h10-cu-leds").is_file(),
+      "panel LED uci-defaults injected into rootfs files/")
 
 # 4) Early firmware fallback + regulatory database.
 check('CONFIG_EXTRA_FIRMWARE="rtw89/rtw8852c_fw.bin' in cfg,
