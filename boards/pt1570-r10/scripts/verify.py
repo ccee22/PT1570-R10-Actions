@@ -12,6 +12,8 @@ import sys
 SRC = os.environ.get("SRC_DIR", ".")
 ASSETS = os.environ.get("ASSET_DIR",
                         os.environ.get("GITHUB_WORKSPACE", "."))
+ROOT = os.environ.get("GITHUB_WORKSPACE",
+                      os.path.dirname(os.path.dirname(ASSETS)))
 
 errors = []
 
@@ -226,8 +228,9 @@ priv = os.path.join(SRC, "board/wifi/rtl_ax_ap")
 check(not os.path.exists(priv), "no private rtl_ax_ap source in tree")
 
 # 9) APK repository signing keys (both OpenWrt snapshot and ImmortalWrt).
-assets_keys = os.path.join(ASSETS, "files/etc/apk/keys")
-for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem"):
+assets_keys = os.path.join(ROOT, "scripts/apk-keys")
+for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem",
+            "openwrt-25.12.pem"):
     kp = os.path.join(assets_keys, key)
     check(os.path.isfile(kp) and os.path.getsize(kp) > 100,
           "apk key asset %s present" % key)

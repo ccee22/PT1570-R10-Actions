@@ -238,7 +238,8 @@ PY
 # --- 4a) inject apk repository signing keys (snapshot + ImmortalWrt + OpenWrt 25.12) ---
 # All keyrings are baked so the image trusts OpenWrt snapshot / ImmortalWrt 25.12
 # mirrors / OpenWrt 25.12.0 releases feeds; canonical keys live in scripts/apk-keys/.
-KEYS_SRC="$ASSETS/files/etc/apk/keys"
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+KEYS_SRC="$REPO_ROOT/scripts/apk-keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"
 cp -f "$KEYS_SRC"/*.pem "$KEYS_DST"/

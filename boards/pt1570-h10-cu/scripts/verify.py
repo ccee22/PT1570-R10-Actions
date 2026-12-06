@@ -12,6 +12,8 @@ import sys
 SRC = pathlib.Path(os.environ.get("SRC_DIR", "."))
 ASSETS = pathlib.Path(os.environ.get(
     "ASSET_DIR", os.environ.get("GITHUB_WORKSPACE", ".")))
+ROOT = pathlib.Path(os.environ.get(
+    "GITHUB_WORKSPACE", ASSETS.parent.parent))
 
 errors = []
 
@@ -228,8 +230,9 @@ if dotconfig.strip():
           "no private rtl_ax_ap in .config")
 
 # 8) APK repository signing keys.
-for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem"):
-    kp = ASSETS / "files/etc/apk/keys" / key
+for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem",
+            "openwrt-25.12.pem"):
+    kp = ROOT / "scripts/apk-keys" / key
     check(kp.is_file() and kp.stat().st_size > 100,
           "apk key asset present: " + key)
     ktext = read(kp)
