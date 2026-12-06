@@ -76,7 +76,7 @@ PY
 
 # --- 4a) inject apk repository signing keys (snapshot + ImmortalWrt + OpenWrt 25.12) ---
 # All keyrings are baked so the image trusts OpenWrt snapshot / ImmortalWrt 25.12
-# mirrors / OpenWrt 25.12.0 releases feeds; see boards/<board>/files/etc/apk/keys/.
+# mirrors / OpenWrt 25.12.0 releases feeds; canonical keys live in scripts/apk-keys/.
 KEYS_SRC="$ASSETS/files/etc/apk/keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"
@@ -151,27 +151,26 @@ sed -i -E 's/(^|[[:space:]])(tc|mtr|conntrack-tools)([[:space:]]|$)/ /g' "$IMG_D
   || { echo "ERROR: diagnostic packages still in profile" >&2; exit 1; }
 echo "  dropped stale profile packages: tc mtr conntrack-tools"
 
-# --- 4c) 2.4G 发射偏弱修复：rtw89 追加补丁 (排在 132 之后由 quilt 应用) ---
+# --- 4c) RTL8192XB iFEM TX power fix (single shared copy for R10 + H10-CU) ---
 # 实机 2026-12-05：RTL8192XB AP 固件初始化后，厂商 limit 表默认使能
-# (0xd208[21:20] / 0xd21c[18])。上游 131 号补丁在 __rtw89_core_set_chip_txpwr()
-# 末尾清这两位，但 rtw89_core_recalc_txpwr() 只在"用户功率值变化"时才调用它；
-# 2.4G radio 没有变化可触发 → 芯片上电后这两位再没被清过，CCK 被 CN limit 表
-# 压在 15 dBm。手工清位实测：PC 同位置扫描 RSSI 21% → ~40%。
-# 补丁做两件事：
-#   1) AP start 末尾无条件重下发一次芯片功率（此时信道实体已激活）；
-#   2) 2.4G 改 iFEM (rfe-type 50) 后 131 的 rfe_type>=51 条件不再命中，
-#      把 iFEM 一并纳入限幅逻辑，并封顶 20 dBm（默认表是 eFEM 的 25 dBm 峰值）。
-# 补丁上下文取自 131 打完之后的源码，基线必须带 131。
+# (0xd208[21:20] / 0xd21c[18])，2.4G 被 CN limit 表压在 15 dBm（PC 同位置
+# RSSI 21%，清位后 ~40%）。上游 70a945a997db 已把清位动作收进
+# rtw89_chip_set_txpwr() 并由 __rtw89_set_channel() 调用，旧的 start_ap
+# 重下发方案已不再需要；本仓库只共享保留 iFEM 适配的一小段：
+# 把 rtw89_ap_fw_use_byr_txpwr() 扩展到 rfe-type 50，并将复用的 RFE54
+# by-rate 表封顶 20 dBm。R10 与 H10-CU 使用同一份补丁，不再各存一份。
 RTL_DIR="$SRC/package/kernel/mac80211/patches/rtl"
-TXPWR_FIX="$ASSETS/patches/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
-[ -f "$TXPWR_FIX" ] || { echo "ERROR: 2.4G txpwr fix patch asset missing: $TXPWR_FIX" >&2; exit 1; }
+TXPWR_FIX="$ASSETS/../../scripts/patches-shared/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+[ -f "$TXPWR_FIX" ] || { echo "ERROR: shared 140 txpwr patch missing: $TXPWR_FIX" >&2; exit 1; }
 [ -d "$RTL_DIR" ] || { echo "ERROR: $RTL_DIR missing (baseline too old)" >&2; exit 1; }
 [ -f "$RTL_DIR/131-wifi-rtw89-ap-ra-and-txpwr.patch" ] \
   || { echo "ERROR: upstream patch 131 missing; 140 would not apply" >&2; exit 1; }
+grep -q 'rtw89_ap_fw_use_byr_txpwr' "$RTL_DIR/131-wifi-rtw89-ap-ra-and-txpwr.patch" \
+  || { echo "ERROR: upstream 131 predates 70a945a; shared 140 needs rtw89_ap_fw_use_byr_txpwr()" >&2; exit 1; }
 cp -f "$TXPWR_FIX" "$RTL_DIR/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
 grep -q 'rtw89_is_8192xb_ifem' "$RTL_DIR/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch" \
   || { echo "ERROR: 140 txpwr fix patch copy failed" >&2; exit 1; }
-echo "  injected 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (2.4G limit 表清位 + iFEM 20 dBm 封顶)"
+echo "  injected shared 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (iFEM 20 dBm 封顶)"
 
 # --- 4d) XTAL 保留（上游已将 113/123 折进 111/121，改为 DTB 属性） ---
 # 上游 6d3f9b8b70b4 起：删除 113-wifi-rtw89-preserve-pt1570-xtal-control.patch

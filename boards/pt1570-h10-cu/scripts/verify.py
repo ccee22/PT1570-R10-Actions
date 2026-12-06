@@ -96,12 +96,17 @@ check("realtek,rfe-type = <50>" in _node(dts, "wifi2g: wifi@0,0"),
       "DTS 2.4G node rfe-type = <50> (H10-CU iFEM, no external FEM)")
 check("realtek,rfe-type = <54>" in _node(dts, "wifi5g: wifi@0,0"),
       "DTS 5G node rfe-type = <54> (eFEM)")
-# Patch 140 re-applies AP-FW chip TX power at AP start and includes iFEM.
+# Single shared 140 patch: upstream 70a945a moved the AP-FW limit-table
+# clear into __rtw89_set_channel(); we only extend the helper to iFEM.
+shared_patch = ASSETS / "../../scripts/patches-shared/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+check(shared_patch.is_file(),
+      "canonical shared 140 patch exists in scripts/patches-shared")
 txpwr_fix = read(SRC / "package/kernel/mac80211/patches/rtl" /
                  "140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch")
 check("rtw89_is_8192xb_ifem" in txpwr_fix
-      and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
-      "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
+      and "rtw89_ap_fw_use_byr_txpwr" in txpwr_fix
+      and "rtw89_core_set_chip_txpwr(rtwdev);" not in txpwr_fix,
+      "shared patch 140 injected (new 131 baseline, no start_ap re-apply hack)")
 # 2026-12-05: XTAL 保留改为 DTB 属性机制（上游 6d3f9b8 把 113/123 折进
 # 111/121）。断言上游 111/121 含 DTB gate + 本板 DTS 两节点声明属性。
 for xtal_patch, gate in [

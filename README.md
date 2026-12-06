@@ -49,6 +49,9 @@ boards/pt1570-h10-cu/         H10-CU 的 Config / scripts / board / files / firm
 scripts/wf-clone-source.sh    共享源码克隆（lyq1996/refactor 滚动 HEAD）
 scripts/wb-cache.sh           共享缓存键与时间戳归一化
 scripts/wb-build-common.sh    共享下载/准备/包闭包检查等
+scripts/apk-keys/             三机型共用 apk 公钥（唯一副本）
+scripts/files-common/         三机型共用 LuCI / uci-defaults 资产（唯一副本）
+scripts/patches-shared/       双 rtw89 板共用补丁（140 iFEM TX power）
 uboot/stocks/<board>/         设备专用原厂 mtd0 备份
 uboot/tools/                  CU / R10 灯表静态护栏
 migration/                    历史迁移检查清单与设备预检脚本
@@ -69,6 +72,8 @@ docs/                         历史记录
 | `crysister/luci-app-rtl9617c-qos-v2` | QoS v2（r10 修复 OAF 括号解析导致的启动 OOM） | https://github.com/crysister/luci-app-rtl9617c-qos-v2 |
 | `crysister/rtl9617c-immortalwrt` | 2026-12-01 历史对照基线（新版 ucode 实验），当前不再使用 | https://github.com/crysister/rtl9617c-immortalwrt |
 
+2026-12-06 上游 refactor HEAD 为 `70a945a997db`：其 mac80211 131 号补丁把 AP-FW TX power limit 表清位放到 `__rtw89_set_channel()`，R10 板级 DTS 也已由 [PR #13](https://github.com/lyq1996/rtl9617c-openwrt/pull/13) 合入上游。本仓库据此移除了补丁 140 中重复的 AP-start 重下发逻辑，只保留 RTL8192XB iFEM 的共性扩展。
+
 感谢 **lyq1996** 提供并持续维护 RTL9617C OpenWrt / U-Boot 主线；感谢 **crysister** 维护 rtl9617c packages feed、PON/LuCI 与 QoS v2；感谢 **oenhu** 贡献 QoS v2 r10 的 OAF 括号解析修复；同时感谢 OpenWrt / ImmortalWrt 社区。没有这些上游工作，本项目三机型固件无法成型。
 
 ## 资产归属规则
@@ -79,7 +84,8 @@ docs/                         历史记录
 4. 先护栏后编译：资产改动先跑 `test_only`；`boards/<board>/scripts/verify.py`、workflow 内断言与上游 defconfig 检查全部通过后才允许正式编译。独立的 `dts-syntax-check.yml` 已取消，DTS 静态检查并入各板护栏。
 5. 发布必须实机验证：rtw89 实验固件刷机前先进 U-Boot Web Failsafe 备份 `factory`，观察温度并抓 `dmesg | grep -i rtw89` 复核。
 6. U-Boot 不保存上游板级副本：只保留每机唯一的 stock 与灯表护栏；stock 摘要直接读上游 board json。
-7. 三机型的 `files/etc/apk/keys/` 统一内置两把软件源公钥：`openwrt-snapshots.pem`（OpenWrt 官方 snapshot 源）与 `immortalwrt-25.12.pem`（ImmortalWrt 25.12 源）。这样无论固件默认源指向 OpenWrt snapshot（R10 / H10-CU）还是 ImmortalWrt 25.12 北大镜像（PT1500-H10），apk 安装软件时都不会因缺公钥报 `UNTRUSTED signature`。
+7. 软件源公钥只存 `scripts/apk-keys/` 一份（`openwrt-snapshots.pem`、`immortalwrt-25.12.pem`、`openwrt-25.12.pem`），由 `scripts/apply-common-system.sh` 编译期注入三板 rootfs；不再在 `boards/*/files/etc/apk/keys/` 存副本。这样无论固件默认源指向 OpenWrt snapshot（R10 / H10-CU）还是 ImmortalWrt 25.12 北大镜像（PT1500-H10），apk 安装软件时都不会因缺公钥报 `UNTRUSTED signature`。
+8. 共性文件只保留单一事实源：LuCI 首页 `10_system.js` / `luci.rtl9617c-system` 只在 `scripts/files-common/`；R10 与 H10-CU 共用的 rtw89 追加补丁只在 `scripts/patches-shared/`。`boards/<board>/` 仅放本板差异，避免同一文件多处定义后漂移。
 
 ## 历史
 

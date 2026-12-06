@@ -293,7 +293,6 @@ jobs:
         run: |
           set -e
           mkdir -p "$GITHUB_WORKSPACE/wrt/files"
-          cp -a "$GITHUB_WORKSPACE/boards/pt1500-h10/files/." "$GITHUB_WORKSPACE/wrt/files/"
           if [ -d "$GITHUB_WORKSPACE/boards/pt1500-h10/files" ]; then
             cp -a "$GITHUB_WORKSPACE/boards/pt1500-h10/files/." "$GITHUB_WORKSPACE/wrt/files/"
             # refactor 走标准 fit_do_upgrade，base 的 zz 覆盖脚本不再需要，别注入镜像
@@ -614,8 +613,8 @@ jobs:
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/configure.sh" \
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/apply.sh" \
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/scripts/verify-fit-boot.py" \
-                   "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/apk/keys/immortalwrt-25.12.pem" \
-                   "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/apk/keys/openwrt-snapshots.pem" \
+                   "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
+                   "$GITHUB_WORKSPACE/scripts/apk-keys/openwrt-snapshots.pem" \
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/files/lib/upgrade/zz-pt1570-sysupgrade.sh" \
                    "$GITHUB_WORKSPACE/boards/pt1500-h10/files/etc/uci-defaults/95-pt1500-h10-wan-default"; do
             [ -f "$f" ] || { echo "ERROR: 缺资产 $f" >&2; exit 1; }
@@ -635,6 +634,7 @@ jobs:
           for f in "$GITHUB_WORKSPACE/scripts/apply-common-system.sh" \
                    "$GITHUB_WORKSPACE/scripts/apk-keys/openwrt-snapshots.pem" \
                    "$GITHUB_WORKSPACE/scripts/apk-keys/immortalwrt-25.12.pem" \
+                   "$GITHUB_WORKSPACE/scripts/patches-shared/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch" \
                    "$GITHUB_WORKSPACE/scripts/files-common/www/luci-static/resources/view/status/include/10_system.js" \
                    "$GITHUB_WORKSPACE/scripts/files-common/usr/share/rpcd/ucode/luci.rtl9617c-system" \
                    "$GITHUB_WORKSPACE/scripts/files-common/etc/uci-defaults/98-pt15xx-lan-dhcp"; do

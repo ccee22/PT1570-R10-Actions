@@ -56,20 +56,24 @@ for prop_pair in \
   echo "  verified DTS '$node' declares '$prop'"
 done
 
-# --- 4b) 2.4G iFEM TX power fix (same no-eFEM hardware as PT1570-R10) ---
-# H10-CU 2.4G (RTL8192XB) also has no external FEM; DTS now uses rfe-type 50.
-# Upstream 131 excludes rfe_type<51 from the limit-table clear, so the CN
-# 2.4G CCK stays capped at 15 dBm. Patch 140 re-applies chip TX power at AP
-# start and includes iFEM (caps at 20 dBm). Context taken after patch 131.
-TXPWR_FIX="$ASSETS/patches/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
+# --- 4b) RTL8192XB iFEM TX power fix (single shared copy for R10 + H10-CU) ---
+# H10-CU 2.4G has no external FEM (rfe-type 50), same as R10.  Upstream
+# 70a945a997db reworked 131: rtw89_chip_set_txpwr() is now called from
+# __rtw89_set_channel(), so the old start_ap re-apply hack is obsolete.
+# The shared 140 patch only extends upstream's rtw89_ap_fw_use_byr_txpwr()
+# helper to iFEM and caps the reused RFE54 table at 20 dBm.
+TXPWR_FIX="$ASSETS/../../scripts/patches-shared/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
 [ -f "$TXPWR_FIX" ] \
-  || { echo "ERROR: 2.4G txpwr fix patch asset missing: $TXPWR_FIX" >&2; exit 1; }
+  || { echo "ERROR: shared 140 txpwr patch missing: $TXPWR_FIX" >&2; exit 1; }
 [ -f "$RTL_PATCHES/131-wifi-rtw89-ap-ra-and-txpwr.patch" ] \
   || { echo "ERROR: upstream patch 131 missing; 140 would not apply" >&2; exit 1; }
+# Fail fast on an older 131: the shared patch rewrites this helper.
+grep -q 'rtw89_ap_fw_use_byr_txpwr' "$RTL_PATCHES/131-wifi-rtw89-ap-ra-and-txpwr.patch" \
+  || { echo "ERROR: upstream 131 predates 70a945a; shared 140 needs rtw89_ap_fw_use_byr_txpwr()" >&2; exit 1; }
 cp -f "$TXPWR_FIX" "$RTL_PATCHES/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"
 grep -q 'rtw89_is_8192xb_ifem' "$RTL_PATCHES/140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch" \
   || { echo "ERROR: 140 txpwr fix patch copy failed" >&2; exit 1; }
-echo "  injected 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (2.4G iFEM 20 dBm)"
+echo "  injected shared 140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch (iFEM 20 dBm)"
 
 # 2026-12-03: latest refactor adds WFO (WiFi HW offload) RX-path fixes --
 # multi-AP flush/IPS, offloaded RX rate, PPDU_STAT mac_id, A-MSDU checksum,
@@ -233,7 +237,7 @@ PY
 
 # --- 4a) inject apk repository signing keys (snapshot + ImmortalWrt + OpenWrt 25.12) ---
 # All keyrings are baked so the image trusts OpenWrt snapshot / ImmortalWrt 25.12
-# mirrors / OpenWrt 25.12.0 releases feeds; see boards/<board>/files/etc/apk/keys/.
+# mirrors / OpenWrt 25.12.0 releases feeds; canonical keys live in scripts/apk-keys/.
 KEYS_SRC="$ASSETS/files/etc/apk/keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"
