@@ -12,6 +12,8 @@ import sys
 SRC = os.environ.get("SRC_DIR", ".")
 ASSETS = os.environ.get("ASSET_DIR",
                         os.environ.get("GITHUB_WORKSPACE", "."))
+ROOT = os.environ.get("GITHUB_WORKSPACE",
+                      os.path.dirname(os.path.dirname(ASSETS)))
 
 errors = []
 
@@ -103,14 +105,19 @@ check("realtek,rfe-type = <50>" in node_block(dts, "wifi2g: wifi@0,0"),
       "DTS 2.4G node rfe-type = <50> (R10 iFEM, no external FEM)")
 check("realtek,rfe-type = <54>" in node_block(dts, "wifi5g: wifi@0,0"),
       "DTS 5G node rfe-type = <54>")
-# The follow-up rtw89 patch is what really fixes the weak 2.4G TX: upstream 131
-# only clears the vendor limit table when the user txpower changes, so after
-# chip init the 15 dBm CN limit stayed in force. Assert it reached patches/rtl.
+# Single shared 140 patch for R10 + H10-CU.  Upstream 70a945a moved the
+# AP-FW limit-table clear into __rtw89_set_channel(); we only extend the
+# helper to iFEM.  Assert the canonical asset and the injected copy agree.
+canonical = os.path.join(ASSETS, "..", "..", "scripts", "patches-shared",
+                         "140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch")
+check(os.path.isfile(canonical),
+      "canonical shared 140 patch exists in scripts/patches-shared")
 txpwr_fix = read(os.path.join(SRC, "package/kernel/mac80211/patches/rtl",
                               "140-wifi-rtw89-8192xb-ifem-txpwr-limit.patch"))
 check("rtw89_is_8192xb_ifem" in txpwr_fix
-      and "rtw89_core_set_chip_txpwr(rtwdev);" in txpwr_fix,
-      "2.4G txpwr fix patch 140 injected into mac80211 patches/rtl")
+      and "rtw89_ap_fw_use_byr_txpwr" in txpwr_fix
+      and "rtw89_core_set_chip_txpwr(rtwdev);" not in txpwr_fix,
+      "shared patch 140 injected (new 131 baseline, no start_ap re-apply hack)")
 # 2026-12-05: XTAL 保留改为 DTB 属性机制（上游 6d3f9b8 把 113/123 折进
 # 111/121）。断言上游 111/121 含 of_property_read_bool gate，且注入后的
 # DTS 两节点声明了对应属性；旧的 113/123 补丁在本基线已不存在。
@@ -221,8 +228,9 @@ priv = os.path.join(SRC, "board/wifi/rtl_ax_ap")
 check(not os.path.exists(priv), "no private rtl_ax_ap source in tree")
 
 # 9) APK repository signing keys (both OpenWrt snapshot and ImmortalWrt).
-assets_keys = os.path.join(ASSETS, "files/etc/apk/keys")
-for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem"):
+assets_keys = os.path.join(ROOT, "scripts/apk-keys")
+for key in ("openwrt-snapshots.pem", "immortalwrt-25.12.pem",
+            "openwrt-25.12.pem"):
     kp = os.path.join(assets_keys, key)
     check(os.path.isfile(kp) and os.path.getsize(kp) > 100,
           "apk key asset %s present" % key)

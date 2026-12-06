@@ -29,10 +29,12 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 `scripts/apply-common-system.sh` 在三板 apply/configure 之后统一注入：
 
 - 时区 `Asia/Shanghai`（`<+08>-8`），NTP `cn.ntp.org.cn` + `ntp.fudan.edu.cn`
-- 双公钥 `openwrt-snapshots.pem` + `immortalwrt-25.12.pem`（集中存放 `scripts/apk-keys/`）
-- 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT ×5 + USTC OpenWrt snapshots ×5，
+- 三公钥 `openwrt-snapshots.pem` + `immortalwrt-25.12.pem` + `openwrt-25.12.pem`，
+  唯一副本在 `scripts/apk-keys/`，由 `apply-common-system.sh` 注入，不再逐板存放
+- 国内双镜像源：北大 ImmortalWrt 25.12-SNAPSHOT ×5 + 清华 OpenWrt 25.12.0 releases ×5，
   架构统一 `aarch64_cortex-a53`（与上游 `CPU_TYPE=cortex-a53` 一致）
-- LuCI 首页：CPU/PON 温度、CPU 使用率（1 分钟负载 / 4 核估算）、CPU 频率
+- LuCI 首页：CPU/PON 温度、型号括号内的网口类别 / CPU 频率 / CPU 占用；
+  资产唯一副本在 `scripts/files-common/`
 - **三机型默认 LAN 统一 `192.168.1.1/24`**（2026-12-04 用户指定改回默认）：
   编译期由 `apply-common-system.sh` 改 `config_generate` 的出厂默认 IP；
   已刷机/保留配置升级的用户由首启 `uci-defaults/98-pt15xx-lan-dhcp` 把历史的
@@ -64,7 +66,9 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 
 ## 兼容层原则
 
-- 三板源码统一后，板级资产仍各管各的：`boards/<board>/`。
+- 三板源码统一后，板级资产仍各管各的：`boards/<board>/`；但共性资产只留一份：
+  公钥在 `scripts/apk-keys/`、LuCI/首启在 `scripts/files-common/`、双 rtw89 板
+  共用的 rtw89 追加补丁在 `scripts/patches-shared/`。禁止在板级目录再存副本。
 - H10 的 PON/LuCI 资产来自 `crysister/rtl9617c-packages` feed；
   `apply.sh` 同时搜索源码树与 `feeds/rtl9617c/`。
 - H10 的 P6 驱动标记 `ni_te_flow.c` / `ni_p6.c` 二选一；上游再改名时只改这一处。
