@@ -148,6 +148,12 @@ check("youhua,pt1570-h10-cu-rtw89-exp" in ni_qm,
 check("tianyi,tyfza1-2p5g" in ni_qm,
       "ni_qm.c WFO gate still covers upstream TYFZA1")
 
+# 2026-12-06: 93-pt1570-h10-cu-leds existed since 2026-12-04 but was never
+# injected (rtw89 boards have no blanket `cp -a files/.`; H10-CU apply.sh only
+# copied wireless + apk/keys), so the three panel-LED faults were still live.
+check((SRC / "files/etc/uci-defaults/93-pt1570-h10-cu-leds").is_file(),
+      "panel LED uci-defaults injected into rootfs files/")
+
 # 4) Early firmware fallback + regulatory database.
 check('CONFIG_EXTRA_FIRMWARE="rtw89/rtw8852c_fw.bin' in cfg,
       "rtw89 fallback firmware baked into kernel")
