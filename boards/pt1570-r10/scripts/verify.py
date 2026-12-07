@@ -218,7 +218,28 @@ check(not os.path.exists(os.path.join(
     SRC, "files/etc/init.d/pt1570-usb-vbus")),
     "pt1570-usb-vbus 未进镜像（官方 DTS usb-vbus-gpios 已覆盖）")
 
-# 14) 上游 feeds.conf.default 拼写修正（显式 SHA 回退时的兼容层）。
+# 14) PON OMCI nvmem 扩展（吸收 crysister 实现）。
+pon_dir = os.path.join(
+    SRC, "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
+         "realtek/rtl9617c/pon")
+pon_h = read(os.path.join(pon_dir, "pon.h"))
+pon_main = read(os.path.join(pon_dir, "pon_main.c"))
+dts_txt = read(os.path.join(
+    SRC, "target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts"))
+for field in ("factory_vendor_id", "factory_oam_model", "factory_equipment_id",
+              "factory_hardware_version", "factory_software_version",
+              "factory_omcc_version"):
+    check(field in pon_h and field in pon_main,
+          "PON 驱动含字段/sysfs 属性 " + field)
+for cell in ("pon-vendor-id", "oam-model", "equipment-id",
+             "hardware-version", "software-version", "omcc-version"):
+    check(cell in dts_txt, "DTS 声明 nvmem cell " + cell)
+check("rtl_pon_factory_serial(" not in pon_main,
+      "旧的 rtl_pon_factory_serial() 已替换为通用读取函数")
+check("rtl_pon_factory_optional_string" in pon_main,
+      "可选 cell 缺失时不致命（optional 读取）")
+
+# 15) 上游 feeds.conf.default 拼写修正（显式 SHA 回退时的兼容层）。
 check("crysister/rtl9617c-packages.git" in feeds,
       "feed URL corrected to crysister/rtl9617c-packages.git")
 check("cryster/rtl9617c-packages.git" not in feeds,

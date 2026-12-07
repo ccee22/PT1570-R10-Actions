@@ -13,6 +13,7 @@
 set -e
 
 ASSETS="${ASSET_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 SRC="$(pwd)"
 DTS_DIR="$SRC/target/linux/rtl9617c/dts"
 IMG_DIR="$SRC/target/linux/rtl9617c/image"
@@ -138,6 +139,16 @@ grep -q 'wifi-calibration@2000' "$DTS" && grep -q 'wifi-calibration@3000' "$DTS"
   || { echo "ERROR: 官方 DTS WiFi 节点未绑定校准 nvmem cell" >&2; exit 1; }
 echo "  OK   官方 DTS 关键属性齐备（PERST#/rfe/XTAL/WFO/thermal/网口序/灯 GPIO/USB VBUS/校准）"
 
+# --- 2b) 吸收 crysister 的 PON OMCI nvmem 扩展（6 个出厂字符串 cell） ---
+# 上游 pon_main.c 只读 pon-serial / base-mac；crysister 的实现额外暴露
+# pon-vendor-id / oam-model / equipment-id / hardware-version /
+# software-version / omcc-version（运营商下发的 OMCI 身份信息）。
+# 只改 DTS 不够 —— 驱动侧必须同步加 sysfs 属性，否则 cell 定义了也没人读。
+PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
+[ -f "$PON_PATCH" ] || { echo "ERROR: patch-pon-omci-nvmem.py missing: $PON_PATCH" >&2; exit 1; }
+python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts" \
+  || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
+
 # --- 3) profile 包卫生 ---
 # 3a) tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供，upstream
 #     Device/... 仍列着，保留会导致包闭包与镜像组装不一致（run106 已验证剥离可行）。
@@ -154,7 +165,6 @@ grep -q 'kmod-rtw89-8852ce' "$IMG_DIR/Makefile" && grep -q 'kmod-rtw89-8192xbe' 
 echo "  OK   profile 包卫生：剥离 tc/mtr/conntrack-tools/wpad-mbedtls，保留 wpad-openssl 基线"
 
 # --- 4) apk repository signing keys（个性化保留项） ---
-REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 KEYS_SRC="$REPO_ROOT/scripts/apk-keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"

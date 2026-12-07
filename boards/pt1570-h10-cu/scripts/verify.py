@@ -193,12 +193,39 @@ check("rtw89_is_8192xb_ifem" in txpwr_fix
       "shared patch 140 injected (new 131 baseline, no start_ap re-apply hack)")
 
 # 11) 2.5G PHY 灯覆盖脚本（个性化保留项）。
-led_src = SRC / "files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-check(led_src.is_file(), "93-pt1570-h10-cu-leds injected into rootfs files/")
+# 2026-12-07：从 uci-defaults 挪到 init.d。run107 实机验证 uci-defaults 阶段
+# mdio:06 尚未 probe，LED sysfs 不存在 → 探测失败后脚本被静默删除。
+led_src = SRC / "files/etc/init.d/pt1570-h10-cu-leds"
+check(led_src.is_file(), "init.d/pt1570-h10-cu-leds injected into rootfs files/")
+check(not (SRC / "files/etc/uci-defaults/93-pt1570-h10-cu-leds").exists(),
+      "旧的 uci-defaults/93-pt1570-h10-cu-leds 已移除")
 led = read(led_src)
 check(COMPAT in led, "LED 脚本匹配官方 board_name " + COMPAT)
 check("netdev" in led and "lan1" in led,
       "LED 脚本把 2.5G PHY 灯绑到 lan1 的 netdev trigger")
+check("USE_PROCD=1" in led and "START=95" in led,
+      "LED 脚本是 procd oneshot（START=95）")
+check("/sys/class/leds/*mdio:06*:blue:lan" in led and "sleep" in led,
+      "LED 脚本会轮询等待 2.5G PHY LED sysfs 就绪")
+
+# 11b) PON OMCI nvmem 扩展（吸收 crysister 实现）。
+pon_h = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
+                   "realtek/rtl9617c/pon/pon.h")
+pon_main = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
+                     "realtek/rtl9617c/pon/pon_main.c")
+dts_txt = read(SRC / "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts")
+for field in ("factory_vendor_id", "factory_oam_model", "factory_equipment_id",
+              "factory_hardware_version", "factory_software_version",
+              "factory_omcc_version"):
+    check(field in pon_h and field in pon_main,
+          "PON 驱动含字段/sysfs 属性 " + field)
+for cell in ("pon-vendor-id", "oam-model", "equipment-id",
+             "hardware-version", "software-version", "omcc-version"):
+    check(cell in dts_txt, "DTS 声明 nvmem cell " + cell)
+check("rtl_pon_factory_serial(" not in pon_main,
+      "旧的 rtl_pon_factory_serial() 已替换为通用读取函数")
+check("rtl_pon_factory_optional_string" in pon_main,
+      "可选 cell 缺失时不致命（optional 读取）")
 
 # 12) 内核内嵌固件 + regulatory.db（rootfs 挂载前必须可用）。
 check('CONFIG_EXTRA_FIRMWARE="rtw89/rtw8852c_fw.bin' in cfg,

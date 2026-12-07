@@ -15,6 +15,7 @@
 set -e
 
 ASSETS="${ASSET_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 SRC="$(pwd)"
 DTS_DIR="$SRC/target/linux/rtl9617c/dts"
 IMG_DIR="$SRC/target/linux/rtl9617c/image"
@@ -120,6 +121,16 @@ grep -q 'wifi-calibration@2000' "$DTS" && grep -q 'wifi-calibration@3000' "$DTS"
 [ "$(grep -c 'nvmem-cells = <&wifi_cal_' "$DTS")" -ge 2 ] \
   || { echo "ERROR: 官方 DTS WiFi 节点未绑定校准 nvmem cell" >&2; exit 1; }
 echo "  OK   官方 DTS 关键属性齐备（PERST#/rfe/XTAL/WFO/2.5G/灯/thermal/校准）"
+
+# --- 2b) 吸收 crysister 的 PON OMCI nvmem 扩展（6 个出厂字符串 cell） ---
+# 上游 pon_main.c 只读 pon-serial / base-mac；crysister 的实现额外暴露
+# pon-vendor-id / oam-model / equipment-id / hardware-version /
+# software-version / omcc-version（运营商下发的 OMCI 身份信息）。
+# 只改 DTS 不够 —— 驱动侧必须同步加 sysfs 属性，否则 cell 定义了也没人读。
+PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
+[ -f "$PON_PATCH" ] || { echo "ERROR: patch-pon-omci-nvmem.py missing: $PON_PATCH" >&2; exit 1; }
+python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
+  || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：
@@ -227,7 +238,6 @@ sed -i '/^CONFIG_EXTRA_FIRMWARE=/d; /^CONFIG_EXTRA_FIRMWARE_DIR=/d' "$KCFG"
 echo "  baked rtw89 firmware + regulatory.db into kernel config"
 
 # --- 7) apk repository signing keys（个性化保留项） ---
-REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 KEYS_SRC="$REPO_ROOT/scripts/apk-keys"
 KEYS_DST="$SRC/files/etc/apk/keys"
 mkdir -p "$KEYS_DST"
@@ -245,14 +255,18 @@ grep -q "path 'soc/f4325000.pcie" "$SRC/files/etc/config/wireless" \
 echo "  injected wireless overlay"
 
 # --- 9) 2.5G PHY 灯覆盖脚本（个性化保留项：官方 01_leds 刻意不绑 2.5G 灯） ---
-mkdir -p "$SRC/files/etc/uci-defaults"
-LED_UCI_SRC="$ASSETS/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-[ -f "$LED_UCI_SRC" ] || { echo "ERROR: 93-pt1570-h10-cu-leds asset missing" >&2; exit 1; }
-grep -q "$COMPAT" "$LED_UCI_SRC" \
-  || { echo "ERROR: 93-pt1570-h10-cu-leds 未匹配官方 board_name $COMPAT（脚本会静默 exit 0）" >&2; exit 1; }
-cp -f "$LED_UCI_SRC" "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-chmod 0755 "$SRC/files/etc/uci-defaults/93-pt1570-h10-cu-leds"
-echo "  injected 93-pt1570-h10-cu-leds (2.5G PHY LED netdev override)"
+# 2026-12-07：从 /etc/uci-defaults/ 挪到 /etc/init.d/（procd oneshot）。
+# run107 实机验证：uci-defaults 在 boot 早期执行，mdio:06 尚未 probe，
+# /sys/class/leds/4f4329118.mdio:06:blue:lan 还不存在 → 探测失败后 exit 0，
+# 并被 uci-defaults 机制删除，system.led_2p5g 根本没写进配置。
+mkdir -p "$SRC/files/etc/init.d"
+LED_INIT_SRC="$ASSETS/files/etc/init.d/pt1570-h10-cu-leds"
+[ -f "$LED_INIT_SRC" ] || { echo "ERROR: pt1570-h10-cu-leds asset missing" >&2; exit 1; }
+grep -q "$COMPAT" "$LED_INIT_SRC" \
+  || { echo "ERROR: pt1570-h10-cu-leds 未匹配官方 board_name $COMPAT（脚本会静默 exit 0）" >&2; exit 1; }
+cp -f "$LED_INIT_SRC" "$SRC/files/etc/init.d/pt1570-h10-cu-leds"
+chmod 0755 "$SRC/files/etc/init.d/pt1570-h10-cu-leds"
+echo "  injected /etc/init.d/pt1570-h10-cu-leds (2.5G PHY LED, procd oneshot + sysfs wait)"
 
 # --- 10) 迁移后残留检查：exp 变体不得再出现在源码树里 ---
 [ ! -f "$DTS_DIR/rtl9617c-pt1570-h10-cu-rtw89.dts" ] \
