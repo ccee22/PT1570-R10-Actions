@@ -207,6 +207,13 @@
 
 &ni {
 	memory-region = <&lan_deepq>;
+	/* 2026-12-07: 上游 342e346caa 起 NI 的 WFO 缓冲池布局（DDR bufs / BID base）
+	 * 不再用 of_machine_is_compatible("tianyi,tyfza1-2p5g") 硬编码机型，改为
+	 * rtl_ni_qm_wifi_radio_count() 读本属性。132 补丁的 rtw89_wfo_init() 仍只按
+	 * chip_id 武装 WFO、不看机型，所以这里必须与官方 DTS 一致声明 <2>：
+	 * 缺属性 = NI 退回普通布局而 WFO 照常武装 → WFO RX 的 BID 与 LAN 深队列
+	 * 踩踏（run100 有线测速死机的组合）。 */
+	realtek,wifi-wfo-radios = <2>;
 	nvmem-cells = <&base_mac 0>;
 	nvmem-cell-names = "mac-address";
 	status = "okay";

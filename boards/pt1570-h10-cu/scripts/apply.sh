@@ -185,16 +185,22 @@ for name, want in expected.items():
           % (name, fmt, want, len(data), len(suits)))
 PY
 
-# --- 0b) NI buffer-pool layout must match the WFO datapath (2026-12-06) ---
-# Upstream gates the WFO pool layout on TYFZA1 only, while the 132 patch turns
-# WFO on by chip_id. On H10-CU that mismatch made WFO RX collide with the LAN
-# deep queue and hang the box under wired load (verified: unloading
-# rtl9617c_wfo alone removes the hang). Extend the gate to this board.
-python3 "$ASSETS/scripts/patch_ni_wfo_gate.py" "$SRC"
-grep -q 'youhua,pt1570-h10-cu-rtw89-exp' \
-  "$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c" \
-  || { echo "ERROR: NI WFO gate patch did not land" >&2; exit 1; }
-echo "  verified NI WFO gate covers h10-cu-rtw89-exp"
+# --- 0b) NI buffer-pool layout must match the WFO datapath (2026-12-07) ---
+# 上游 342e346caa 起把 WFO 缓冲池布局（DDR bufs / BID base）的 gate 从
+# of_machine_is_compatible("tianyi,tyfza1-2p5g") 改成读 DT 属性
+# realtek,wifi-wfo-radios（rtl_ni_qm_wifi_radio_count()），旧的
+# patch_ni_wfo_gate.py（锚点 static bool rtl_ni_qm_has_wifi_wfo(void)）已失效并
+# 删除。132 补丁的 rtw89_wfo_init() 仍只按 chip_id 武装 WFO，不看机型，因此
+# 板级 DTS 必须声明 <2>，否则 NI 走普通布局而 WFO 照常武装 → WFO RX 的 BID 与
+# LAN 深队列踩踏（run100 有线测速死机；run101 靠 gate 补丁修，现由 DT 属性承担）。
+# 双向 fail fast：上游必须是新 gate，且本板 exp DTS 必须声明该属性。
+NI_QM="$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c"
+[ -f "$NI_QM" ] || { echo "ERROR: ni_qm.c not found at $NI_QM" >&2; exit 1; }
+grep -q 'realtek,wifi-wfo-radios' "$NI_QM" \
+  || { echo "ERROR: upstream ni_qm.c lacks DT gate realtek,wifi-wfo-radios (baseline older than 342e346caa); the exp DTS property would be silently ignored -> NI/WFO layout mismatch" >&2; exit 1; }
+grep -q 'realtek,wifi-wfo-radios = <2>;' "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" \
+  || { echo "ERROR: exp DTS &ni must declare realtek,wifi-wfo-radios = <2> (NI/WFO layout mismatch -> wired-load hang)" >&2; exit 1; }
+echo "  verified NI WFO layout gate: DT realtek,wifi-wfo-radios = <2>"
 
 # --- 1) inject DTS ---
 cp -f "$ASSETS/board/dts/rtl9617c-pt1570-h10-cu-rtw89.dts" "$DTS_DIR/rtl9617c-pt1570-h10-cu-rtw89.dts"

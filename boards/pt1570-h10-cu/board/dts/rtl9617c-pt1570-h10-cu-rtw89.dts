@@ -212,6 +212,12 @@
 };
 
 &ni {
+	/* 2026-12-07: 上游 342e346caa 起 NI 的 WFO 缓冲池布局（DDR bufs / BID base）
+	 * 改由 rtl_ni_qm_wifi_radio_count() 读本属性决定，旧的 compatible 硬编码
+	 * gate 已删除（本板此前靠 patch_ni_wfo_gate.py 扩展，现已被上游吸收）。
+	 * 132 补丁的 rtw89_wfo_init() 仍只按 chip_id 武装 WFO，所以必须声明 <2>：
+	 * 缺属性 = NI 普通布局 + WFO 照常武装 = BID 与 LAN 深队列踩踏（run100 死机）。 */
+	realtek,wifi-wfo-radios = <2>;
 	nvmem-cells = <&base_mac 0>;
 	nvmem-cell-names = "mac-address";
 	memory-region = <&lan_deepq>;

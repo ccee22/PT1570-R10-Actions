@@ -142,18 +142,18 @@ check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
       and "0x1fc00000" in dts and "no-map;" in dts,
       "DTS reserved-memory has pe-atu-shadow no-map (WFO ATU window isolation)")
 
-# 2026-12-06: the actual hard-hang root cause. Upstream ni_qm.c gates the WFO
-# buffer-pool layout (DDR bufs 9292 / BID base 7092) on TYFZA1 only, but the
-# 132 patch enables the WFO datapath by chip_id with no board check. On H10-CU
-# the two disagreed, so WFO RX wrote into BID ranges sized for the non-WFO
-# layout and collided with the LAN deep queue under wired load.
-# Verified on-device: unloading rtl9617c_wfo alone makes the hang disappear.
+# 2026-12-07: 上游 342e346caa 起 NI 的 WFO 缓冲池布局（DDR bufs 9292 /
+# BID base 7092）改由 DT 属性 realtek,wifi-wfo-radios 决定，旧的
+# of_machine_is_compatible("tianyi,tyfza1-2p5g") 硬编码 gate 与本仓库的
+# patch_ni_wfo_gate.py 一并废弃。132 补丁的 rtw89_wfo_init() 仍只按 chip_id
+# 武装 WFO，所以板级 DTS 必须声明 <2>，否则 NI 退回普通布局、WFO RX 的 BID
+# 与 LAN 深队列踩踏（run100 有线测速死机）。
 ni_qm = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
              "realtek/rtl9617c/ni/ni_qm.c")
-check("youhua,pt1570-h10-cu-rtw89-exp" in ni_qm,
-      "ni_qm.c WFO gate covers h10-cu-rtw89-exp (NI/WFO layout aligned)")
-check("tianyi,tyfza1-2p5g" in ni_qm,
-      "ni_qm.c WFO gate still covers upstream TYFZA1")
+check("realtek,wifi-wfo-radios" in ni_qm,
+      "upstream ni_qm.c gates the WFO pool layout on DT realtek,wifi-wfo-radios")
+check("realtek,wifi-wfo-radios = <2>;" in dts,
+      "exp DTS &ni declares realtek,wifi-wfo-radios = <2> (NI/WFO layout aligned)")
 
 # 2026-12-06: 93-pt1570-h10-cu-leds existed since 2026-12-04 but was never
 # injected (rtw89 boards have no blanket `cp -a files/.`; H10-CU apply.sh only

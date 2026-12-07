@@ -222,6 +222,16 @@ awk '/wifi5g: wifi@0,0/{f=1} f && /realtek,rfe-type = <54>/{ok=1; exit} f && /^[
   || { echo "ERROR: DTS 5G wifi node must keep rfe-type = <54>" >&2; exit 1; }
 grep -q "path 'soc/f4325000.pcie" "$SRC/files/etc/config/wireless" \
   || { echo "ERROR: wireless overlay injection failed" >&2; exit 1; }
+# NI WFO 缓冲池布局：上游 342e346caa 起改读 DT 属性 realtek,wifi-wfo-radios。
+# R10 此前靠 compatible 里的 tianyi,tyfza1-2p5g 命中旧硬编码 gate；新 gate 下
+# 必须显式声明 <2>，否则 NI 普通布局 + WFO 照常武装 = BID 踩踏（run100 死机组合）。
+NI_QM="$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c"
+[ -f "$NI_QM" ] || { echo "ERROR: ni_qm.c not found at $NI_QM" >&2; exit 1; }
+grep -q 'realtek,wifi-wfo-radios' "$NI_QM" \
+  || { echo "ERROR: upstream ni_qm.c lacks DT gate realtek,wifi-wfo-radios (baseline older than 342e346caa)" >&2; exit 1; }
+grep -q 'realtek,wifi-wfo-radios = <2>;' "$DTS_DIR/rtl9617c-pt1570-r10-rtw89.dts" \
+  || { echo "ERROR: DTS &ni must declare realtek,wifi-wfo-radios = <2> (NI/WFO layout mismatch)" >&2; exit 1; }
+echo "  OK   NI WFO 布局 gate = DT realtek,wifi-wfo-radios = <2>"
 # 灯 GPIO: 网友实机验证的 4GE R10 定义(gpio_bank0 全组)
 for triple in 'LED_PPP_G 2 GPIO_ACTIVE_LOW' \
               'LED_PWR_G 11 GPIO_ACTIVE_HIGH' \

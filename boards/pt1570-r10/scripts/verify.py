@@ -147,6 +147,18 @@ check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
       and "0x1fc00000" in dts and "no-map;" in dts,
       "DTS reserved-memory has pe-atu-shadow no-map (WFO ATU window isolation)")
 
+# 2026-12-07: 上游 342e346caa 起 NI 的 WFO 缓冲池布局改由 DT 属性
+# realtek,wifi-wfo-radios 决定（旧的 compatible 硬编码 gate 已删）。132 补丁的
+# rtw89_wfo_init() 仍只按 chip_id 武装 WFO，所以本板 DTS 必须声明 <2>，
+# 否则 NI 退回普通布局、WFO RX 的 BID 与 LAN 深队列踩踏（run100 死机组合）。
+ni_qm = read(os.path.join(
+    SRC, "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/"
+         "rtl9617c/ni/ni_qm.c"))
+check("realtek,wifi-wfo-radios" in ni_qm,
+      "upstream ni_qm.c gates the WFO pool layout on DT realtek,wifi-wfo-radios")
+check("realtek,wifi-wfo-radios = <2>;" in dts,
+      "DTS &ni declares realtek,wifi-wfo-radios = <2> (NI/WFO layout aligned)")
+
 # 4) LAN ports: 0..3 + per-port MAC binding (upstream e23dc7d6fb/8eb4e46287).
 for i in range(4):
     check(("port@%d {" % i) in dts, "DTS port@%d present" % i)
