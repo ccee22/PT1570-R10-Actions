@@ -1587,17 +1587,27 @@ jobs:
           fi
 
           # ---- PON OMCI nvmem 扩展（吸收 crysister 实现，两板通用）----
-          # 驱动模块里必须真的带上 6 个 sysfs 属性，只改 DT 不够。
-          PON_KO="$ROOT/lib/modules/*/rtl9617c_pon.ko"
+          # 上游 CONFIG_RTL9617C_PON=y，驱动是 built-in，不产生 .ko（且模块名是
+          # rtl9617c-pon 连字符）。所以扫未压缩的 vmlinux，ko 仅作兜底。
+          PON_BIN=""
+          for cand in build_dir/target-*/linux-*/vmlinux \
+                      build_dir/target-*/linux-*/vmlinux.o \
+                      "$ROOT"/lib/modules/*/rtl9617c-pon.ko; do
+            if [ -s "$cand" ]; then PON_BIN="$cand"; break; fi
+          done
+          if [ -z "$PON_BIN" ]; then
+            PON_BIN="$(find build_dir -maxdepth 4 -name vmlinux -type f 2>/dev/null | head -1)"
+          fi
+          [ -n "$PON_BIN" ] \
+            || { echo "ERROR: 找不到 PON 驱动二进制（vmlinux / rtl9617c-pon.ko）" >&2; exit 1; }
           for attr in factory_vendor_id factory_oam_model factory_equipment_id \
                      factory_hardware_version factory_software_version factory_omcc_version; do
-            # shellcheck disable=SC2086
-            if ! strings $PON_KO 2>/dev/null | grep -q "$attr"; then
-              echo "ERROR: rtl9617c_pon.ko 缺 sysfs 属性 $attr（PON OMCI patch 未生效）" >&2
+            if ! strings "$PON_BIN" 2>/dev/null | grep -q "$attr"; then
+              echo "ERROR: $PON_BIN 缺 sysfs 属性 $attr（PON OMCI patch 未生效）" >&2
               exit 1
             fi
           done
-          echo "  OK   PON OMCI：rtl9617c_pon.ko 含 6 个 factory_* sysfs 属性"
+          echo "  OK   PON OMCI：$PON_BIN 含 6 个 factory_* sysfs 属性"
 
           # FIT 中的 squashfs 经过压缩，strings 扫不到固件文件名（run#60 R10 误报）；
           # 直接检查 rootfs 目录才是可靠断言。
