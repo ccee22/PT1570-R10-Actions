@@ -1,38 +1,35 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# PT1570-H10-CU 面板灯最终收敛（2026-12-04）。
+# PT1570-H10-CU 2.5G 网口灯覆盖（2026-12-07 适配上游官方板型）。
 #
-# 背景：CU 板 board_name = youhua,pt1570-h10-cu-rtw89-exp，与
-# boards/pt1500-h10/files/etc/uci-defaults/93-pt1500-h10-leds 的
-# case（youhua,pt1500-h10-2p5g|youhua,pt1500-h10）不匹配，那个脚本
-# 在 CU 上直接 exit 0，从没有人清理 CU 的面板灯配置。实机
-# （fd0f:e06:96fc::1）2026-12-04 抓到三个真实故障：
-#   1) led_lan3 与 led_lan4 重复绑定同一 sysfs LED_EPHY3 / dev=lan4，
-#      两个 netdev trigger 抢一个灯 → 闪烁频率异常快；
-#   2) led_lan0 幽灵绑定 LED_EPHY0 / dev=lan1，而 lan1 是本板的
-#      2.5G 口（RTL8221B），其灯由 PHY LED engine 驱动，GPIO EPHY0
-#      并不对应实体口 → 误指示；
-#   3) 2.5G 的 PHY LED（...LED_8221B_P6_0）DTS 里 default-state="on"，
-#      sysfs trigger=none，插网线后 PHY 硬件快闪 → 常亮/闪太快。
+# 背景：2.5G 口（netdev lan1）的灯由外置 RTL8221B 的 PHY LED engine 驱动，
+# 插线后硬件快闪 / 常亮。上游 board.d/01_leds 的注释明确写着「只有想覆盖它
+# 时才给 4f4329118.mdio:06:blue:lan 绑 trigger」，官方刻意不绑，因此本脚本
+# 继续承担这一项（用户明确要求保留：2.5G 网口灯常亮此前一直没修好）。
 #
-# 本脚本幂等收敛：
-#   - 删除重复的 led_lan4（当它与 led_lan3 指向同一 sysfs 时）；
-#   - 清掉幽灵 led_lan0（EPHY0 无实体 2.5G 口）；
-#   - 把 2.5G PHY 灯用 netdev trigger 绑到 lan1（link tx rx），覆盖
-#     硬件 LED engine 的常亮/快闪（上游 01_leds 注释亦推荐此做法）；
-#   - 三个 GE 灯按实体口绑定 EPHY1->lan2 / EPHY2->lan3 / EPHY3->lan4。
+# 2026-12-07 第二步迁移后的变化：
+#   - board_name 从 youhua,pt1570-h10-cu-rtw89-exp 变成官方
+#     youhua,pt1570-h10-cu-2p5g，必须加进 case，否则脚本静默 exit 0；
+#   - 官方 DTS 的 phy_2p5g leds 节点不再用 label = "LED_8221B_P6_0"，改成
+#     color/function 写法，sysfs 名变成 <mdio-dev>:blue:lan 形式，
+#     所以这里改成多模式探测；
+#   - 官方 01_leds 已经把 GE 三口（EPHY1/2/3 → lan2/lan3/lan4）与 WAN 绑对，
+#     官方 DTS 也删掉了幽灵 LED_EPHY0，本脚本不再改写 GE 灯，只保留
+#     「去重复 / 清幽灵」两条幂等兜底（保护「保留配置」升级带过来的旧段）。
+#
 # 用户自定义的其它 trigger/dev 一律不覆盖。
 
 [ -x /usr/bin/board_name ] && bn=$(board_name 2>/dev/null)
 [ -z "${bn:-}" ] && bn=$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null)
 case "$bn" in
-  youhua,pt1570-h10-cu-rtw89-exp|youhua,pt1570-h10-cu) : ;;
+  youhua,pt1570-h10-cu-2p5g|youhua,pt1570-h10-cu-rtw89-exp|youhua,pt1570-h10-cu) : ;;
   *) exit 0 ;;
 esac
 
 changed=0
 
-# 1) 删除与 led_lan3 重复的 led_lan4（同 sysfs + 同 dev）
+# 1) 删除与 led_lan3 重复的 led_lan4（同 sysfs + 同 dev）。
+#    官方 01_leds 不会再产生这种重复，这里只是给「保留配置」升级兜底。
 l3_sysfs=$(uci -q get system.led_lan3.sysfs)
 l3_dev=$(uci -q get system.led_lan3.dev)
 l4_sysfs=$(uci -q get system.led_lan4.sysfs)
@@ -42,8 +39,8 @@ if [ -n "$l4_sysfs" ] && [ "$l4_sysfs" = "$l3_sysfs" ] && [ "$l4_dev" = "$l3_dev
   changed=1
 fi
 
-# 2) 幽灵 led_lan0：EPHY0 无实体口，清成 none 并删 dev；
-#    若 sysfs 已被挪作它用（非 EPHY0）则不动。
+# 2) 幽灵 led_lan0：EPHY0 在本板没有实体口（2.5G 口灯走 PHY LED engine），
+#    官方 DTS 已不再声明该 GPIO；这里只清理历史遗留段。
 l0_sysfs=$(uci -q get system.led_lan0.sysfs)
 if [ "$l0_sysfs" = "LED_EPHY0" ]; then
   uci -q set system.led_lan0.trigger=none
@@ -51,9 +48,19 @@ if [ "$l0_sysfs" = "LED_EPHY0" ]; then
   changed=1
 fi
 
-# 3) 2.5G PHY 灯：动态探测 sysfs 名（mdio 地址随内核/驱动可能变化），
-#    用 netdev trigger 绑 lan1，覆盖 default-state=on 的常亮与硬件快闪。
-p6=$(ls -d /sys/class/leds/*LED_8221B_P6_0 2>/dev/null | head -1)
+# 3) 2.5G PHY 灯：用 netdev trigger 绑 lan1，覆盖硬件 LED engine 的常亮/快闪。
+#    sysfs 名随 DTS 写法变化，动态探测（mdio 地址也可能随内核/驱动变化）：
+#      - 官方 DTS（color/function）：<mdio-dev>:blue:lan
+#      - 旧 exp DTS（label）：       *LED_8221B_P6_0
+p6=""
+for pat in '/sys/class/leds/*mdio:06*:blue:lan' \
+           '/sys/class/leds/*:blue:lan' \
+           '/sys/class/leds/*mdio:06*' \
+           '/sys/class/leds/*LED_8221B_P6_0'; do
+  # shellcheck disable=SC2086
+  p6=$(ls -d $pat 2>/dev/null | head -1)
+  [ -n "$p6" ] && break
+done
 [ -n "$p6" ] && p6=$(basename "$p6")
 if [ -n "$p6" ]; then
   p6_cur=$(uci -q get system.led_2p5g.sysfs)
@@ -66,28 +73,11 @@ if [ -n "$p6" ]; then
     uci -q set system.led_2p5g.dev=lan1
     uci -q set system.led_2p5g.mode='link tx rx'
     changed=1
+    logger -t pt1570-h10-cu-leds "bound 2.5G PHY LED '$p6' to lan1 (netdev link tx rx)"
   fi
+else
+  logger -t pt1570-h10-cu-leds "2.5G PHY LED sysfs entry not found; skip override"
 fi
 
-# 4) 三个 GE 灯按实体口确保正确绑定（只纠幽灵/错口，不碰用户自定义）
-fix_ge_led() {
-  local sect="$1" label="$2" dev="$3" cur
-  cur=$(uci -q get "system.$sect.dev")
-  if [ -n "$cur" ] && [ "$cur" != "$dev" ]; then
-    case "$cur" in
-      lan0|lan5|pon0*) uci -q set "system.$sect.dev=$dev"; changed=1 ;;
-    esac
-  fi
-  # 名字规范化（当前实机 led_lan1/led_lan2 都叫 LAN2）
-  [ "$(uci -q get "system.$sect.name")" = "$label" ] || {
-    uci -q set "system.$sect.name=$label"; changed=1; }
-}
-# 实机段名与实体口错位：led_lan1->LAN2/lan2, led_lan2->LAN3/lan3,
-# led_lan3->LAN4/lan4；sysfs 分别 EPHY1/EPHY2/EPHY3。
-fix_ge_led led_lan1 LAN2 lan2
-fix_ge_led led_lan2 LAN3 lan3
-fix_ge_led led_lan3 LAN4 lan4
-
 [ "$changed" = "1" ] && uci -q commit system
-logger -t pt1570-h10-cu-leds "panel LED converged (dedup EPHY3, drop ghost EPHY0, bind 2.5G PHY LED to lan1)"
 exit 0
