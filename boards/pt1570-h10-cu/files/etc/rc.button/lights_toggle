@@ -1,0 +1,43 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Panel LED stealth toggle.
+#   R10      : DT key "led" (KEY_LIGHTS_TOGGLE) -> lights_toggle
+#   H10-CU   : /etc/rc.button/wps short press -> this script
+# 2026-12-08: restore now rebinds USB + WiFi LEDs and stops the WPS LED monitor.
+
+[ "$ACTION" = "released" ] || exit 0
+
+STATE_FILE="/var/run/rtl9617c_leds_off"
+PID_FILE="/var/run/wps-led.pid"
+
+stop_wps_led_monitor() {
+	[ -f "$PID_FILE" ] || return 0
+	kill "$(cat "$PID_FILE")" 2>/dev/null || true
+	rm -f "$PID_FILE"
+}
+
+if [ -f "$STATE_FILE" ]; then
+	rm -f "$STATE_FILE"
+	stop_wps_led_monitor
+	[ -x /etc/init.d/led ] && /etc/init.d/led restart >/dev/null 2>&1 || true
+	[ -x /etc/init.d/pon-leds ] && /etc/init.d/pon-leds start >/dev/null 2>&1 || true
+	for led in /sys/class/leds/LED_USB*; do
+		[ -w "$led/trigger" ] && printf 'usbport\n' > "$led/trigger" 2>/dev/null || true
+	done
+	sleep 1
+	[ -x /etc/init.d/pt1570-wifi-leds ] && /etc/init.d/pt1570-wifi-leds apply >/dev/null 2>&1 || true
+	[ -w /sys/class/leds/LED_PWR_G/brightness ] && printf '1\n' > /sys/class/leds/LED_PWR_G/brightness
+	logger -t button "LED stealth mode disabled (panel LEDs restored)"
+else
+	touch "$STATE_FILE"
+	stop_wps_led_monitor
+	[ -x /etc/init.d/pon-leds ] && /etc/init.d/pon-leds stop >/dev/null 2>&1 || true
+	for led in /sys/class/leds/*; do
+		[ -d "$led" ] || continue
+		[ -w "$led/trigger" ] && printf 'none\n' > "$led/trigger" 2>/dev/null || true
+		[ -w "$led/brightness" ] && printf '0\n' > "$led/brightness" 2>/dev/null || true
+	done
+	logger -t button "LED stealth mode enabled (panel LEDs off)"
+fi
+
+exit 0

@@ -37,6 +37,13 @@ U-Boot workflow 与固件入口分离：板型命名与 Release 语义不同，�
 
 三板统一产出 `<board>-sysupgrade.itb`；artifact/release 只含 sysupgrade 固件，诊断附件单独命名 `<board>-sysupgrade-{config,build-log}-<run>`；固件 SHA256 写入 Release 正文。
 
+## 面板灯与物理按键（2026-12-08 实机修正）
+
+- 两板共用 `pt1570-wifi-leds`：DTS 默认 `phy0radio/phy1radio` 在本固件下亮度恒为 0，改为按频段绑定 AP netdev 并打开 `link/tx/rx`；R10 与 H10-CU 的 `lights_toggle` 恢复分支都会重绑 WiFi/USB 灯。
+- H10-CU 上游 DTS 中 `gpio3:7 = KEY_WPS_BUTTON`、`gpio3:3 = KEY_WLAN`；后者上报的事件名是 `wlan` 而不是节点名 `wifi`。板级资产注入 `rc.button/{wps,lights_toggle,wlan}`：短按切灯、长按 5 秒仍走 WPS、相邻键启动 WPS PBC。
+- R10 上游 DTS 中 `gpio3:7 = KEY_LIGHTS_TOGGLE`、`gpio3:3 = KEY_RFKILL`，分别由上游 `lights_toggle` / `rfkill` 处理器承接，因此**不需要** H10-CU 的按键改名补丁；只吸收 WiFi 灯与静默恢复修正。
+- 按键定义来源：[`lyq1996/rtl9617c-openwrt@refactor` 的 R10 DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts) 与 [H10-CU DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts)；致谢见下方“上游与致谢”。
+
 ## 目录约定
 
 ```

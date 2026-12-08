@@ -188,6 +188,13 @@ check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
 check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
       "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
+check("netdev" in read(_led_init) and "ap_netdev_for_band" in read(_led_init),
+      "pt1570-wifi-leds 使用 AP netdev + link/tx/rx（不依赖 phyXradio）")
+for _btn in ("wps", "lights_toggle", "wlan"):
+    _p = os.path.join(SRC, "files/etc/rc.button", _btn)
+    check(os.path.isfile(_p), "rc.button/%s 已注入 rootfs" % _btn)
+check("LED stealth" in read(os.path.join(SRC, "files/etc/rc.button/wps")),
+      "wps 短按走静默灯切换（长按仍进 WPS）")
 
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,

@@ -1,0 +1,20 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# PT1570-H10-CU 2026-12-08: the physical WPS button next to the LED button
+# is reported by gpio-keys hotplug as button name "wlan", not "wifi" or
+# "wps". There was no /etc/rc.button/wlan, so presses were silently ignored.
+# Route short presses to the stock WPS handlers.
+
+[ "$ACTION" = "released" ] || exit 0
+
+ACTION=released
+SEEN=1
+export ACTION SEEN
+
+logger -t button "WPS button (wlan) released -> invoking WPS handlers"
+for script in /etc/rc.wps/*; do
+	[ -x "$script" ] || continue
+	"$script" && break
+done
+
+exit 0

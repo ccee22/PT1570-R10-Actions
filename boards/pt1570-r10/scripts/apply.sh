@@ -165,6 +165,17 @@ grep -q 'LED_WLAN_5G' "$DTS" && grep -q 'LED_WLAN_2G' "$DTS" \
   || { echo "ERROR: WiFi LED DTS nodes missing after patch" >&2; exit 1; }
 echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
 
+# --- 2d) 静默灯键恢复逻辑：官方 lights_toggle 不重绑 WiFi / USB 灯 ---
+# R10 DTS 的 gpio3:7 = KEY_LIGHTS_TOGGLE -> 事件名 "lights_toggle"，上游
+# base-files 已有处理器；这里只覆盖恢复分支，确保切灯后 WiFi 灯重新绑到
+# AP netdev、USB 灯重绑 usbport，并停掉 WPS 灯监控。
+mkdir -p "$SRC/files/etc/rc.button"
+cp -f "$ASSETS/files/etc/rc.button/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
+chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
+grep -q 'pt1570-wifi-leds apply' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: lights_toggle recovery injection failed" >&2; exit 1; }
+echo "  injected rc.button/lights_toggle (stealth restore rebinds WiFi/USB LEDs)"
+
 # --- 3) profile 包卫生 ---
 # 3a) tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供，upstream
 #     Device/... 仍列着，保留会导致包闭包与镜像组装不一致（run106 已验证剥离可行）。

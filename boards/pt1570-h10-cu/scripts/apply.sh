@@ -143,6 +143,21 @@ cp -f "$ASSETS/files/etc/init.d/pt1570-wifi-leds" "$SRC/files/etc/init.d/pt1570-
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
 echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
 
+# --- 2d) 物理按键：短按切灯 / 长按保留 WPS / 相邻键启动 WPS ---
+# 官方 H10-CU DTS: gpio3:7 = KEY_WPS_BUTTON -> 事件名 "wps"；gpio3:3 =
+# KEY_WLAN -> 事件名 "wlan"（不是 DT 节点名 "wifi"）。此前 /etc/rc.button/wlan
+# 不存在，相邻键按了没反应；而 wps 短按只进 WPS 不切灯。
+mkdir -p "$SRC/files/etc/rc.button"
+for btn in wps lights_toggle wlan; do
+  src_btn="$ASSETS/files/etc/rc.button/$btn"
+  [ -f "$src_btn" ] || { echo "ERROR: button handler asset missing: $src_btn" >&2; exit 1; }
+  cp -f "$src_btn" "$SRC/files/etc/rc.button/$btn"
+  chmod 0755 "$SRC/files/etc/rc.button/$btn"
+done
+grep -q 'WPS button (wlan)' "$SRC/files/etc/rc.button/wlan" \
+  || { echo "ERROR: wlan button handler injection failed" >&2; exit 1; }
+echo "  injected rc.button/{wps,lights_toggle,wlan} (short=LED toggle, long=WPS)"
+
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：
 # 官方 profile 显式列出，而本仓库 Config.txt 固定 wpad-openssl，wpad-* 互相
