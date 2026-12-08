@@ -159,22 +159,29 @@ WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
 python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts" \
   || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
 mkdir -p "$SRC/files/etc/init.d"
-cp -f "$ASSETS/files/etc/init.d/pt1570-wifi-leds" "$SRC/files/etc/init.d/pt1570-wifi-leds"
+COMMON_WIFI_LED="$REPO_ROOT/scripts/files-common/etc/init.d/pt1570-wifi-leds"
+[ -f "$COMMON_WIFI_LED" ] || { echo "ERROR: shared pt1570-wifi-leds asset missing" >&2; exit 1; }
+cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
 grep -q 'LED_WLAN_5G' "$DTS" && grep -q 'LED_WLAN_2G' "$DTS" \
   || { echo "ERROR: WiFi LED DTS nodes missing after patch" >&2; exit 1; }
-echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
+echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
 
-# --- 2d) 静默灯键恢复逻辑：官方 lights_toggle 不重绑 WiFi / USB 灯 ---
-# R10 DTS 的 gpio3:7 = KEY_LIGHTS_TOGGLE -> 事件名 "lights_toggle"，上游
-# base-files 已有处理器；这里只覆盖恢复分支，确保切灯后 WiFi 灯重新绑到
-# AP netdev、USB 灯重绑 usbport，并停掉 WPS 灯监控。
+# --- 2d) 灯键只切灯：共用 lights_toggle 覆盖上游恢复分支 ---
+# R10 DTS 的 gpio3:7 = KEY_LIGHTS_TOGGLE -> 事件名 "lights_toggle"；另一键
+# gpio3:3 = KEY_RFKILL -> 事件名 "rfkill"，由上游处理器负责 Wi-Fi 开关，
+# 本仓库不劫持它、也不注入额外 WPS 处理器。
+COMMON_BTN="$REPO_ROOT/scripts/files-common/etc/rc.button"
 mkdir -p "$SRC/files/etc/rc.button"
-cp -f "$ASSETS/files/etc/rc.button/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
+[ -f "$COMMON_BTN/lights_toggle" ] \
+  || { echo "ERROR: shared lights_toggle asset missing" >&2; exit 1; }
+cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
 grep -q 'pt1570-wifi-leds apply' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: lights_toggle recovery injection failed" >&2; exit 1; }
-echo "  injected rc.button/lights_toggle (stealth restore rebinds WiFi/USB LEDs)"
+! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: LED button handler must not invoke WPS" >&2; exit 1; }
+echo "  injected shared rc.button/lights_toggle (LED only; upstream rfkill untouched)"
 
 # --- 3) profile 包卫生 ---
 # 3a) tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供，upstream

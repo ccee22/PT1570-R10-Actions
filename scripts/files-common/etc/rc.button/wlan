@@ -1,9 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# PT1570-H10-CU 2026-12-08: the physical WPS button next to the LED button
-# is reported by gpio-keys hotplug as button name "wlan", not "wifi" or
-# "wps". There was no /etc/rc.button/wlan, so presses were silently ignored.
-# Route short presses to the stock WPS handlers.
+# PT1570-H10-CU 的 WPS 键（gpio-keys 上报名为 wlan）专用处理器。
+# 只负责启动 WPS PBC，不参与面板灯切换；灯键由 rc.button/wps 软链处理。
 
 [ "$ACTION" = "released" ] || exit 0
 

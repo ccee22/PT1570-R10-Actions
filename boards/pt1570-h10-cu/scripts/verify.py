@@ -185,16 +185,32 @@ _w5 = dts.find('label = "LED_WLAN_5G"')
 _w2 = dts.find('label = "LED_WLAN_2G"')
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
       "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
+_common = ROOT / "scripts/files-common"
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
+check((_common / "etc/init.d/pt1570-wifi-leds").is_file(),
+      "pt1570-wifi-leds 仅有共享单一事实源")
 check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
       "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
 check("netdev" in read(_led_init) and "ap_netdev_for_band" in read(_led_init),
       "pt1570-wifi-leds 使用 AP netdev + link/tx/rx（不依赖 phyXradio）")
-for _btn in ("wps", "lights_toggle", "wlan"):
-    _p = os.path.join(SRC, "files/etc/rc.button", _btn)
-    check(os.path.isfile(_p), "rc.button/%s 已注入 rootfs" % _btn)
-check("LED stealth" in read(os.path.join(SRC, "files/etc/rc.button/wps")),
-      "wps 短按走静默灯切换（长按仍进 WPS）")
+_btn_dir = SRC / "files/etc/rc.button"
+_lights = _btn_dir / "lights_toggle"
+_wlan = _btn_dir / "wlan"
+_wps = _btn_dir / "wps"
+check((_common / "etc/rc.button/lights_toggle").is_file()
+      and (_common / "etc/rc.button/wlan").is_file(),
+      "灯键与 WPS 处理器仅有共享单一事实源")
+check(_lights.is_file() and _wlan.is_file(),
+      "rc.button/lights_toggle + wlan 已注入 rootfs")
+check(_wps.is_symlink() and os.readlink(_wps) == "lights_toggle",
+      "rc.button/wps 是指向 lights_toggle 的软链（灯键只切灯）")
+_lights_txt = read(_lights)
+_wlan_txt = read(_wlan)
+check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
+      and "/etc/rc.wps" not in _lights_txt,
+      "灯键处理器不调用 WPS，恢复分支重绑 WiFi 灯")
+check("/etc/rc.wps" in _wlan_txt and "pt1570-wifi-leds" not in _wlan_txt,
+      "wlan 处理器只走 WPS，不碰面板灯")
 
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,

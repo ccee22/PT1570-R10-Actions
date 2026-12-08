@@ -1,7 +1,7 @@
 # PT1570-H10-CU 云编译配置（2026-12-07 起使用上游官方板型 youhua_pt1570_h10_cu_2p5g）。
 # 上游 refactor 分支滚动 HEAD（不锁 SHA），每次编译拉取最新源码。
-# 三机型统一基线：软件选择 / 双公钥 / 国内双镜像源 / 时区 / NTP / QoS v2 / fullcone NAT / 首页信息。
-#   修改本文件的公共段时，必须同步 pt1500-h10 与 pt1570-r10 的 Config.txt。
+# 两机型统一基线：软件选择 / 双公钥 / 国内双镜像源 / 时区 / NTP / QoS v2 / fullcone NAT / 首页信息。
+#   修改本文件的公共段时，必须同步 pt1570-r10 的 Config.txt。
 # NO private rtl_ax_ap.ko；rtw89 走 mac80211 kmod + AP firmware 包。
 
 # ==================== 三机型统一软件基线 ====================

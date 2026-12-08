@@ -1,6 +1,6 @@
 #!/bin/sh /etc/rc.common
 # SPDX-License-Identifier: GPL-2.0-only
-# PT1570-R10 / PT1570-H10-CU WiFi 面板灯 trigger 兜底绑定。
+# PT1570-R10 / PT1570-H10-CU 共用 WiFi 面板灯 trigger 兜底绑定（单一事实源）。
 #
 # 2026-12-08 实机修正：DTS 默认 trigger phy0radio/phy1radio 在本固件下亮度
 # 恒为 0（两个 AP 正常在跑，default-on / netdev+link/tx/rx=1 都能点亮）。

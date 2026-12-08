@@ -139,24 +139,30 @@ WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
 python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
   || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
 mkdir -p "$SRC/files/etc/init.d"
-cp -f "$ASSETS/files/etc/init.d/pt1570-wifi-leds" "$SRC/files/etc/init.d/pt1570-wifi-leds"
+COMMON_WIFI_LED="$REPO_ROOT/scripts/files-common/etc/init.d/pt1570-wifi-leds"
+[ -f "$COMMON_WIFI_LED" ] || { echo "ERROR: shared pt1570-wifi-leds asset missing" >&2; exit 1; }
+cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
-echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
+echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
 
-# --- 2d) 物理按键：短按切灯 / 长按保留 WPS / 相邻键启动 WPS ---
-# 官方 H10-CU DTS: gpio3:7 = KEY_WPS_BUTTON -> 事件名 "wps"；gpio3:3 =
-# KEY_WLAN -> 事件名 "wlan"（不是 DT 节点名 "wifi"）。此前 /etc/rc.button/wlan
-# 不存在，相邻键按了没反应；而 wps 短按只进 WPS 不切灯。
+# --- 2d) 物理按键分工：灯键只切灯，WPS 键只走 WPS ---
+# 官方 H10-CU DTS: gpio3:7 = KEY_WPS_BUTTON -> 事件名 "wps"（实体灯键）；
+# gpio3:3 = KEY_WLAN -> 事件名 "wlan"（实体 WPS 键，不是 DT 节点名 "wifi"）。
+# 共用灯控脚本放 scripts/files-common，wps 只做软链，不再混长按 WPS 逻辑；
+# wlan 只调用 /etc/rc.wps/*，不参与切灯。
+COMMON_BTN="$REPO_ROOT/scripts/files-common/etc/rc.button"
 mkdir -p "$SRC/files/etc/rc.button"
-for btn in wps lights_toggle wlan; do
-  src_btn="$ASSETS/files/etc/rc.button/$btn"
-  [ -f "$src_btn" ] || { echo "ERROR: button handler asset missing: $src_btn" >&2; exit 1; }
-  cp -f "$src_btn" "$SRC/files/etc/rc.button/$btn"
-  chmod 0755 "$SRC/files/etc/rc.button/$btn"
-done
-grep -q 'WPS button (wlan)' "$SRC/files/etc/rc.button/wlan" \
-  || { echo "ERROR: wlan button handler injection failed" >&2; exit 1; }
-echo "  injected rc.button/{wps,lights_toggle,wlan} (short=LED toggle, long=WPS)"
+[ -f "$COMMON_BTN/lights_toggle" ] && [ -f "$COMMON_BTN/wlan" ] \
+  || { echo "ERROR: shared button assets missing under $COMMON_BTN" >&2; exit 1; }
+cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
+cp -f "$COMMON_BTN/wlan" "$SRC/files/etc/rc.button/wlan"
+chmod 0755 "$SRC/files/etc/rc.button/lights_toggle" "$SRC/files/etc/rc.button/wlan"
+ln -sfn lights_toggle "$SRC/files/etc/rc.button/wps"
+[ "$(readlink "$SRC/files/etc/rc.button/wps")" = "lights_toggle" ] \
+  || { echo "ERROR: rc.button/wps is not a symlink to lights_toggle" >&2; exit 1; }
+! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: LED button handler must not invoke WPS" >&2; exit 1; }
+echo "  injected rc.button/lights_toggle + wps->lights_toggle (LED only) + wlan (WPS only)"
 
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：

@@ -183,15 +183,24 @@ _w5 = dts.find('label = "LED_WLAN_5G"')
 _w2 = dts.find('label = "LED_WLAN_2G"')
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
       "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
+_common = ROOT / "scripts/files-common"
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
+check((_common / "etc/init.d/pt1570-wifi-leds").is_file(),
+      "pt1570-wifi-leds 仅有共享单一事实源")
 check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
       "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
 check("netdev" in read(_led_init) and "ap_netdev_for_band" in read(_led_init),
       "pt1570-wifi-leds 使用 AP netdev + link/tx/rx（不依赖 phyXradio）")
-_btn = os.path.join(SRC, "files/etc/rc.button/lights_toggle")
-check(os.path.isfile(_btn), "rc.button/lights_toggle 已注入 rootfs")
-check("pt1570-wifi-leds apply" in read(_btn),
-      "静默灯恢复分支会重绑 WiFi 灯")
+_btn = SRC / "files/etc/rc.button/lights_toggle"
+check((_common / "etc/rc.button/lights_toggle").is_file(),
+      "lights_toggle 仅有共享单一事实源")
+check(_btn.is_file(), "rc.button/lights_toggle 已注入 rootfs")
+_btn_txt = read(_btn)
+check("pt1570-wifi-leds apply" in _btn_txt and "/etc/rc.wps" not in _btn_txt,
+      "灯键只切灯、恢复分支重绑 WiFi 灯，不调用 WPS")
+check(not (SRC / "files/etc/rc.button/wps").exists()
+      and not (SRC / "files/etc/rc.button/wlan").exists(),
+      "R10 不注入 H10-CU 的按键改名处理器（rfkill 保留上游行为）")
 
 # 8) USB VBUS 由官方 DTS usb-vbus-gpios 提供（替代已删除的 init.d 脚本）。
 check("usb-vbus-gpios = <&gpio_bank3 4 GPIO_ACTIVE_HIGH>" in dts,

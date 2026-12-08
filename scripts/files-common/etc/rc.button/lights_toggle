@@ -1,9 +1,9 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
-# Panel LED stealth toggle.
-#   R10      : DT key "led" (KEY_LIGHTS_TOGGLE) -> lights_toggle
-#   H10-CU   : /etc/rc.button/wps short press -> this script
-# 2026-12-08: restore now rebinds USB + WiFi LEDs and stops the WPS LED monitor.
+# PT1570-R10 / PT1570-H10-CU 共用面板灯静默开关（唯一实现，不触发 WPS）。
+#   R10      : 事件名 lights_toggle 直接调用本脚本
+#   H10-CU   : 灯键上报名为 wps，板级用 rc.button/wps 软链到本脚本
+# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控；WPS 功能只由 WPS 键处理。
 
 [ "$ACTION" = "released" ] || exit 0
 

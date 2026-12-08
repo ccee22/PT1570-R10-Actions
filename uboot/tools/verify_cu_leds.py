@@ -9,7 +9,7 @@ Runs before any compilation, so a bad lamp table can never reach the device:
     across the panel in a scrambled zig-zag. failsafe/led.c walks lamp[0..n]
     strictly by array index, so the array order IS the physical left->right
     order. run #4 only checked the pin SET, not the ORDER, and shipped the
-    PT1500 panel order (USB/phone/internet before the GE lamps) on a panel
+    wrong panel order (USB/phone/internet before the GE lamps) on a panel
     whose GE lamps physically sit before phone/internet/USB. The ordered
     PANEL_ORDER assertion below is what prevents that regression.
 
