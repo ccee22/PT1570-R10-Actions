@@ -177,8 +177,14 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
           "%s 绑 GPIO8 active-low" % lbl)
     check('linux,default-trigger = "%s"' % trig in blk,
           "%s default-trigger = %s" % (lbl, trig))
-check("pcie0_port:" in dts and "pcie1_port:" in dts,
-      "WiFi LED 位于两个 PCIe wifi 节点")
+# dts 里端口是引用写法 &pcie0_port { ... };（label 定义写法只在 dtsi）。
+# 同时校验两颗灯分别落在 5G / 2.4G 节点区间内。
+_p0 = dts.find("&pcie0_port {")
+_p1 = dts.find("&pcie1_port {")
+_w5 = dts.find('label = "LED_WLAN_5G"')
+_w2 = dts.find('label = "LED_WLAN_2G"')
+check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
+      "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
 check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
       "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
