@@ -170,7 +170,12 @@ echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds
 # --- 2d) 灯键只切灯：共用 lights_toggle 覆盖上游恢复分支 ---
 # R10 DTS 的 gpio3:7 = KEY_LIGHTS_TOGGLE -> 事件名 "lights_toggle"；另一键
 # gpio3:3 = KEY_RFKILL -> 事件名 "rfkill"，由上游处理器负责 Wi-Fi 开关，
-# 本仓库不劫持它、也不注入额外 WPS 处理器。
+# 本仓库不劫持它、也不注入额外 WPS 处理器。H10-CU 的 wlan 键也软链到同一个
+# 上游 rfkill，保证两板 WiFi 键行为一致。
+RFKILL="$SRC/target/linux/rtl9617c/base-files/etc/rc.button/rfkill"
+[ -f "$RFKILL" ] || { echo "ERROR: 上游 rfkill 处理器缺失：$RFKILL" >&2; exit 1; }
+grep -q 'wifi_rfkill_set' "$RFKILL" && grep -q 'wifi reload' "$RFKILL" \
+  || { echo "ERROR: 上游 rfkill 处理器不是 WiFi 开关实现" >&2; exit 1; }
 COMMON_BTN="$REPO_ROOT/scripts/files-common/etc/rc.button"
 mkdir -p "$SRC/files/etc/rc.button"
 [ -f "$COMMON_BTN/lights_toggle" ] \

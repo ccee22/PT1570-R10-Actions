@@ -7,13 +7,14 @@ compatible = youhua,pt1570-r10-4ge）。本脚本不再校验自维护 exp 变�
 「上游官方资产确实覆盖了 exp 变体里所有关键点」+「个性化资产仍被注入」。
 """
 import os
+import pathlib
 import sys
 
-SRC = os.environ.get("SRC_DIR", ".")
-ASSETS = os.environ.get("ASSET_DIR",
-                        os.environ.get("GITHUB_WORKSPACE", "."))
-ROOT = os.environ.get("GITHUB_WORKSPACE",
-                      os.path.dirname(os.path.dirname(ASSETS)))
+SRC = pathlib.Path(os.environ.get("SRC_DIR", "."))
+ASSETS = pathlib.Path(os.environ.get(
+    "ASSET_DIR", os.environ.get("GITHUB_WORKSPACE", ".")))
+ROOT = pathlib.Path(os.environ.get(
+    "GITHUB_WORKSPACE", os.path.dirname(os.path.dirname(ASSETS))))
 
 errors = []
 
@@ -198,9 +199,13 @@ check(_btn.is_file(), "rc.button/lights_toggle 已注入 rootfs")
 _btn_txt = read(_btn)
 check("pt1570-wifi-leds apply" in _btn_txt and "/etc/rc.wps" not in _btn_txt,
       "灯键只切灯、恢复分支重绑 WiFi 灯，不调用 WPS")
+_rfkill = os.path.join(SRC, "target/linux/rtl9617c/base-files/etc/rc.button/rfkill")
+check(os.path.isfile(_rfkill) and "wifi_rfkill_set" in read(_rfkill)
+      and "wifi reload" in read(_rfkill),
+      "上游 rfkill 是两板共用的 Wi-Fi 开关处理器")
 check(not (SRC / "files/etc/rc.button/wps").exists()
       and not (SRC / "files/etc/rc.button/wlan").exists(),
-      "R10 不注入 H10-CU 的按键改名处理器（rfkill 保留上游行为）")
+      "R10 Wi-Fi 键保留上游 rfkill，不注入 H10-CU 的按键改名处理器")
 
 # 8) USB VBUS 由官方 DTS usb-vbus-gpios 提供（替代已删除的 init.d 脚本）。
 check("usb-vbus-gpios = <&gpio_bank3 4 GPIO_ACTIVE_HIGH>" in dts,

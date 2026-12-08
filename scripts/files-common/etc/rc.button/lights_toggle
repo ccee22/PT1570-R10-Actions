@@ -3,7 +3,8 @@
 # PT1570-R10 / PT1570-H10-CU 共用面板灯静默开关（唯一实现，不触发 WPS）。
 #   R10      : 事件名 lights_toggle 直接调用本脚本
 #   H10-CU   : 灯键上报名为 wps，板级用 rc.button/wps 软链到本脚本
-# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控；WPS 功能只由 WPS 键处理。
+# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控；另一个键（R10 rfkill / H10-CU wlan）
+# 统一指向上游 rfkill 处理器，只做 Wi-Fi 开关，不触发本脚本或 WPS。
 
 [ "$ACTION" = "released" ] || exit 0
 

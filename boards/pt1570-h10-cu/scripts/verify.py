@@ -197,20 +197,22 @@ _btn_dir = SRC / "files/etc/rc.button"
 _lights = _btn_dir / "lights_toggle"
 _wlan = _btn_dir / "wlan"
 _wps = _btn_dir / "wps"
+_rfkill = SRC / "target/linux/rtl9617c/base-files/etc/rc.button/rfkill"
 check((_common / "etc/rc.button/lights_toggle").is_file()
-      and (_common / "etc/rc.button/wlan").is_file(),
-      "灯键与 WPS 处理器仅有共享单一事实源")
-check(_lights.is_file() and _wlan.is_file(),
-      "rc.button/lights_toggle + wlan 已注入 rootfs")
+      and not (_common / "etc/rc.button/wlan").exists(),
+      "灯键仅有共享单一事实源，不再保留本地 WPS 处理器副本")
+check(_lights.is_file(), "rc.button/lights_toggle 已注入 rootfs")
 check(_wps.is_symlink() and os.readlink(_wps) == "lights_toggle",
       "rc.button/wps 是指向 lights_toggle 的软链（灯键只切灯）")
+check(_rfkill.is_file() and "wifi_rfkill_set" in read(_rfkill)
+      and "wifi reload" in read(_rfkill),
+      "上游 rfkill 是两板共用的 Wi-Fi 开关处理器")
+check(_wlan.is_symlink() and os.readlink(_wlan) == "rfkill",
+      "rc.button/wlan 软链到上游 rfkill（WiFi/WPS 键只切 Wi-Fi）")
 _lights_txt = read(_lights)
-_wlan_txt = read(_wlan)
 check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
       and "/etc/rc.wps" not in _lights_txt,
       "灯键处理器不调用 WPS，恢复分支重绑 WiFi 灯")
-check("/etc/rc.wps" in _wlan_txt and "pt1570-wifi-leds" not in _wlan_txt,
-      "wlan 处理器只走 WPS，不碰面板灯")
 
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,

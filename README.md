@@ -37,11 +37,11 @@ U-Boot workflow 与固件入口分离：板型命名与 Release 语义不同，�
 
 ## 面板灯与物理按键（2026-12-08 实机修正）
 
-- **职责拆分**：指示灯键只做面板灯静默开关，WPS 键只启动 WPS PBC；两者不再互相触发。
-- **单一事实源**：`scripts/files-common/etc/rc.button/lights_toggle` 是两板共用的唯一灯控实现，恢复分支会重绑 WiFi/USB 灯并停掉 WPS 灯监控；`scripts/files-common/etc/rc.button/wlan` 是 H10-CU 的 WPS 键处理器；`scripts/files-common/etc/init.d/pt1570-wifi-leds` 按频段绑定 AP netdev（`link/tx/rx=1`），替代本固件下恒暗的 `phyXradio`。板级目录不再保留这些脚本副本。
-- **H10-CU**：上游 DTS 中 `gpio3:7 = KEY_WPS_BUTTON` 上报名为 `wps`（实体灯键），`gpio3:3 = KEY_WLAN` 上报名为 `wlan`（实体 WPS 键，不是 DT 节点名 `wifi`）。板级注入 `rc.button/wps -> lights_toggle` 软链、`lights_toggle` 与 `wlan`，不注入任何长按 WPS 分支。
-- **R10**：上游 DTS 中 `gpio3:7 = KEY_LIGHTS_TOGGLE` 上报名为 `lights_toggle`（实体灯键），`gpio3:3 = KEY_RFKILL` 上报名为 `rfkill`（Wi-Fi 开关，保留上游行为）。只注入共用的 `lights_toggle` 与 `pt1570-wifi-leds`，不注入 H10-CU 的按键改名处理器。
-- 按键定义来源：[`lyq1996/rtl9617c-openwrt@refactor` 的 R10 DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts) 与 [H10-CU DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts)；致谢见下方“上游与致谢”。
+- **职责拆分**：指示灯键只做面板灯静默开关；另一个键（R10 的 rfkill 键 / H10-CU 的 WPS 键）统一只做 Wi-Fi 开关，短按切换全部 radio；不再互相触发，也不再启动 WPS PBC。
+- **单一事实源**：`scripts/files-common/etc/rc.button/lights_toggle` 是两板共用的唯一灯控实现，恢复分支会重绑 WiFi/USB 灯并停掉 WPS 灯监控；`scripts/files-common/etc/init.d/pt1570-wifi-leds` 按频段绑定 AP netdev（`link/tx/rx=1`），替代本固件下恒暗的 `phyXradio`。Wi-Fi 键直接复用上游 `target/linux/rtl9617c/base-files/etc/rc.button/rfkill`（uci 切换 `wireless.*.disabled` + `wifi reload`），本仓库不再保存 WPS/Wi-Fi 键脚本副本。
+- **H10-CU**：上游 DTS 中 `gpio3:7 = KEY_WPS_BUTTON` 上报名为 `wps`（实体灯键），`gpio3:3 = KEY_WLAN` 上报名为 `wlan`（实体 WPS 键，不是 DT 节点名 `wifi`）。板级注入 `rc.button/wps -> lights_toggle` 与 `rc.button/wlan -> rfkill` 两条软链，不注入任何长按 WPS 分支。
+- **R10**：上游 DTS 中 `gpio3:7 = KEY_LIGHTS_TOGGLE` 上报名为 `lights_toggle`（实体灯键），`gpio3:3 = KEY_RFKILL` 上报名为 `rfkill`，直接使用上游处理器。只注入共用的 `lights_toggle` 与 `pt1570-wifi-leds`。
+- 按键定义来源：[`lyq1996/rtl9617c-openwrt@refactor` 的 R10 DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts) 与 [H10-CU DTS](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts)；Wi-Fi 键实现来源：[上游 rfkill 处理器](https://github.com/lyq1996/rtl9617c-openwrt/blob/refactor/target/linux/rtl9617c/base-files/etc/rc.button/rfkill)；致谢见下方“上游与致谢”。
 
 ## 目录约定
 

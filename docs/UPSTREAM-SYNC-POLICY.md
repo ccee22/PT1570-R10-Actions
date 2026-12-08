@@ -71,7 +71,7 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 - H10-CU 的 PON/LuCI 资产来自 `crysister/rtl9617c-packages` feed；
   `apply.sh` 同时搜索源码树与 `feeds/rtl9617c/`。
 - H10-CU 的 P6 驱动标记 `ni_te_flow.c` / `ni_p6.c` 二选一；上游再改名时只改这一处。
-- 面板灯/WiFi LED 按 `scripts/files-common/` 的单一事实源注入；灯键只切灯，WPS 键只走 WPS。
+- 面板灯/WiFi LED 按 `scripts/files-common/` 的单一事实源注入；灯键只切灯，两板另一个键（R10 的 `rfkill` / H10-CU 的 `wlan`）统一复用上游 `rfkill` 处理器做 Wi-Fi 开关，不走 WPS。
 - 缓存键含源码 SHA 前 12 位，滚动基线自动分桶；不要手工混用不同基线的 build_dir/staging_dir。
 
 ## 禁止事项
