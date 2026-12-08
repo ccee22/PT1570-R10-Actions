@@ -145,12 +145,21 @@ cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
 echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
 
-# --- 2d) 物理按键分工：灯键只切灯，WiFi 键与 R10 上游一致 ---
-# 官方 H10-CU DTS: gpio3:7 = KEY_WPS_BUTTON -> 事件名 "wps"（实体灯键）；
-# gpio3:3 = KEY_WLAN -> 事件名 "wlan"（实体 WiFi/WPS 键，不是 DT 节点名 "wifi"）。
-# R10 上游 gpio3:3 = KEY_RFKILL -> 事件名 "rfkill"，由 rtl9617c/base-files 的
-# 处理器短按切换全部 radio（uci wireless.disabled + wifi reload）。H10-CU 直接
-# 把 wlan 软链到同一个上游处理器，两板 WiFi 键行为一致且无本地副本。
+# --- 2d) 物理按键：修正上游 H10-CU DTS 键码，与 R10 完全一致 ---
+# 两板按钮丝印都是「指示灯 / 无线」。R10 上游 DTS（用户提交）为
+# gpio3:7=KEY_LIGHTS_TOGGLE -> lights_toggle、gpio3:3=KEY_RFKILL -> rfkill；
+# 上游 H10-CU DTS 误写成 KEY_WPS_BUTTON / KEY_WLAN，事件名变成 wps/wlan。
+# 构建时只修键码，不改 GPIO/电平，之后两板使用完全相同的处理器：
+# 指示灯键 -> 共用的 lights_toggle；无线键 -> 上游 rfkill（uci + wifi reload）。
+KEY_PATCH="$REPO_ROOT/scripts/patch-h10-cu-button-keys.py"
+[ -f "$KEY_PATCH" ] || { echo "ERROR: patch-h10-cu-button-keys.py missing" >&2; exit 1; }
+python3 "$KEY_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
+  || { echo "ERROR: H10-CU button key patch failed" >&2; exit 1; }
+grep -q 'linux,code = <KEY_LIGHTS_TOGGLE>;' "$DTS" \
+  && grep -q 'linux,code = <KEY_RFKILL>;' "$DTS" \
+  || { echo "ERROR: H10-CU DTS key codes not aligned with R10" >&2; exit 1; }
+! grep -q 'KEY_WPS_BUTTON\|KEY_WLAN' "$DTS" \
+  || { echo "ERROR: H10-CU DTS still declares wrong WPS/WLAN keys" >&2; exit 1; }
 RFKILL="$SRC/target/linux/rtl9617c/base-files/etc/rc.button/rfkill"
 [ -f "$RFKILL" ] || { echo "ERROR: 上游 rfkill 处理器缺失：$RFKILL" >&2; exit 1; }
 grep -q 'wifi_rfkill_set' "$RFKILL" && grep -q 'wifi reload' "$RFKILL" \
@@ -161,16 +170,11 @@ mkdir -p "$SRC/files/etc/rc.button"
   || { echo "ERROR: shared LED button asset missing under $COMMON_BTN" >&2; exit 1; }
 cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
-ln -sfn lights_toggle "$SRC/files/etc/rc.button/wps"
-rm -f "$SRC/files/etc/rc.button/wlan"
-ln -sfn rfkill "$SRC/files/etc/rc.button/wlan"
-[ "$(readlink "$SRC/files/etc/rc.button/wps")" = "lights_toggle" ] \
-  || { echo "ERROR: rc.button/wps is not a symlink to lights_toggle" >&2; exit 1; }
-[ "$(readlink "$SRC/files/etc/rc.button/wlan")" = "rfkill" ] \
-  || { echo "ERROR: rc.button/wlan is not a symlink to upstream rfkill" >&2; exit 1; }
+# 键码修正后事件名已是 lights_toggle / rfkill，不再需要 wps/wlan 兼容软链。
+rm -f "$SRC/files/etc/rc.button/wps" "$SRC/files/etc/rc.button/wlan"
 ! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: LED button handler must not invoke WPS" >&2; exit 1; }
-echo "  injected rc.button/lights_toggle + wps->lights_toggle (LED only) + wlan->rfkill (Wi-Fi toggle)"
+echo "  injected shared rc.button/lights_toggle + DTS key fix (lights_toggle / rfkill, same as R10)"
 
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：

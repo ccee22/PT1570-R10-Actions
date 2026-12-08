@@ -1,10 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
 # PT1570-R10 / PT1570-H10-CU 共用面板灯静默开关（唯一实现，不触发 WPS）。
-#   R10      : 事件名 lights_toggle 直接调用本脚本
-#   H10-CU   : 灯键上报名为 wps，板级用 rc.button/wps 软链到本脚本
-# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控；另一个键（R10 rfkill / H10-CU wlan）
-# 统一指向上游 rfkill 处理器，只做 Wi-Fi 开关，不触发本脚本或 WPS。
+# 两板按键丝印均为「指示灯 / 无线」，键码也一致：
+#   gpio3:7 KEY_LIGHTS_TOGGLE -> 事件 lights_toggle 调用本脚本
+#   gpio3:3 KEY_RFKILL        -> 事件 rfkill 走上游 Wi-Fi 开关处理器
+# H10-CU 上游 DTS 原本误写成 KEY_WPS_BUTTON/KEY_WLAN，构建时由
+# scripts/patch-h10-cu-button-keys.py 修正，因此不再需要 wps/wlan 软链。
+# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控。
 
 [ "$ACTION" = "released" ] || exit 0
 

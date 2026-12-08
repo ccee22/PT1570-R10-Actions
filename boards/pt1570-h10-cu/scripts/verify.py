@@ -195,20 +195,26 @@ check("netdev" in read(_led_init) and "ap_netdev_for_band" in read(_led_init),
       "pt1570-wifi-leds 使用 AP netdev + link/tx/rx（不依赖 phyXradio）")
 _btn_dir = SRC / "files/etc/rc.button"
 _lights = _btn_dir / "lights_toggle"
-_wlan = _btn_dir / "wlan"
-_wps = _btn_dir / "wps"
 _rfkill = SRC / "target/linux/rtl9617c/base-files/etc/rc.button/rfkill"
+# 上游 H10-CU DTS 把两个按键写成 KEY_WPS_BUTTON/KEY_WLAN；构建时必须改成
+# 与用户提交的 R10 上游一致的 KEY_LIGHTS_TOGGLE/KEY_RFKILL。
+check("linux,code = <KEY_LIGHTS_TOGGLE>;" in dts
+      and "linux,code = <KEY_RFKILL>;" in dts,
+      "H10-CU DTS 按键键码与 R10 一致（指示灯/无线）")
+check("KEY_WPS_BUTTON" not in dts and "KEY_WLAN" not in dts,
+      "上游 H10-CU 错误的 WPS/WLAN 键码已修正")
+check("gpios = <&gpio_bank3 7 GPIO_ACTIVE_LOW>;" in dts
+      and "gpios = <&gpio_bank3 3 GPIO_ACTIVE_LOW>;" in dts,
+      "H10-CU 按键 GPIO 3:7 / 3:3 与 R10 一致")
 check((_common / "etc/rc.button/lights_toggle").is_file()
       and not (_common / "etc/rc.button/wlan").exists(),
       "灯键仅有共享单一事实源，不再保留本地 WPS 处理器副本")
 check(_lights.is_file(), "rc.button/lights_toggle 已注入 rootfs")
-check(_wps.is_symlink() and os.readlink(_wps) == "lights_toggle",
-      "rc.button/wps 是指向 lights_toggle 的软链（灯键只切灯）")
+check(not (_btn_dir / "wps").exists() and not (_btn_dir / "wlan").exists(),
+      "键码修正后不再注入 wps/wlan 兼容软链")
 check(_rfkill.is_file() and "wifi_rfkill_set" in read(_rfkill)
       and "wifi reload" in read(_rfkill),
       "上游 rfkill 是两板共用的 Wi-Fi 开关处理器")
-check(_wlan.is_symlink() and os.readlink(_wlan) == "rfkill",
-      "rc.button/wlan 软链到上游 rfkill（WiFi/WPS 键只切 Wi-Fi）")
 _lights_txt = read(_lights)
 check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
       and "/etc/rc.wps" not in _lights_txt,
