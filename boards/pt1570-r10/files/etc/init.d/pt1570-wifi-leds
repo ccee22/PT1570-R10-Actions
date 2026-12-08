@@ -1,0 +1,64 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# PT1570-R10 / PT1570-H10-CU WiFi 面板灯 trigger 兜底绑定。
+#
+# 主路径在 DTS：官方 wifi 节点的 leds 子节点带
+#   linux,default-trigger = "phy1radio" (5G) / "phy0radio" (2.4G)，
+# 内核 LED 框架在 rtw89 AP LED 注册时直接绑定。
+#
+# 本脚本只兜底：若 sysfs 节点已注册但 trigger 仍是 none（例如保留配置升级、
+# 或 Led 服务在 rtw89 probe 之前 reload 过），则直接写 sysfs 补绑。
+# 不写 uci、不 reload led —— 避免覆盖用户的个性化 LED 配置。
+# 实测映射（iw dev）：phy0 = 2.4G (Youku)，phy1 = 5G (Youku_5G)。
+
+START=96
+USE_PROCD=1
+
+EXTRA_COMMANDS="apply"
+EXTRA_HELP="	apply	Bind WiFi LEDs to radio triggers (waits for rtw89 probe)"
+
+start_service() {
+	procd_open_instance
+	procd_set_param command "$0" apply
+	procd_set_param oneshot
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+apply() {
+	local i=0 d cur name trg
+	local bn=""
+
+	[ -x /usr/bin/board_name ] && bn=$(board_name 2>/dev/null)
+	[ -z "$bn" ] && bn=$(tr '\0' ' ' < /proc/device-tree/compatible 2>/dev/null)
+	case "$bn" in
+		*youhua,pt1570-r10*|*youhua,pt1570-h10-cu*) : ;;
+		*) exit 0 ;;
+	esac
+
+	# 等 rtw89 AP LED 注册（PCIe probe + AP firmware 加载，boot 后数秒）
+	while [ "$i" -lt 45 ]; do
+		[ -f /sys/class/leds/LED_WLAN_5G/trigger ] && \
+		[ -f /sys/class/leds/LED_WLAN_2G/trigger ] && break
+		i=$((i + 1))
+		sleep 1
+	done
+
+	for pair in "LED_WLAN_5G phy1radio" "LED_WLAN_2G phy0radio"; do
+		set -- $pair
+		name="$1"; trg="$2"
+		d="/sys/class/leds/$name/trigger"
+		[ -f "$d" ] || { logger -t pt1570-wifi-leds "$name sysfs not found; skip"; continue; }
+		cur=$(cat "$d" 2>/dev/null)
+		case "$cur" in
+			*"[$trg]"*) continue ;;
+		esac
+		if echo "$trg" > "$d" 2>/dev/null; then
+			logger -t pt1570-wifi-leds "bound $name -> $trg"
+		else
+			logger -t pt1570-wifi-leds "failed to bind $name -> $trg (trigger unavailable?)"
+		fi
+	done
+	exit 0
+}

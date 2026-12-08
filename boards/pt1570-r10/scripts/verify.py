@@ -164,6 +164,23 @@ for lbl, pin, pol in [("LED_PPP_G", 2, "GPIO_ACTIVE_LOW"),
 check('default-state = "on"' in dts[dts.find('label = "LED_PWR_G"'):][:200],
       "官方 DTS 电源灯 default-state = on")
 
+
+# 7b) 2.4G / 5G WiFi 面板灯（DT 驱动 rtw89 AP LED，2026-12-08 修复）。
+#     老版硬编码 GPIO8 active-low；新版要求 wifi 节点带 leds 子节点。
+for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
+    i = dts.find('label = "%s"' % lbl)
+    blk = dts[max(0, i - 200):i + 400] if i >= 0 else ""
+    check(i >= 0, "官方 DTS 含 WiFi LED " + lbl)
+    check("reg = <8>" in blk and "active-low" in blk,
+          "%s 绑 GPIO8 active-low" % lbl)
+    check('linux,default-trigger = "%s"' % trig in blk,
+          "%s default-trigger = %s" % (lbl, trig))
+check("pcie0_port:" in dts and "pcie1_port:" in dts,
+      "WiFi LED 位于两个 PCIe wifi 节点")
+_led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
+check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
+      "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
+
 # 8) USB VBUS 由官方 DTS usb-vbus-gpios 提供（替代已删除的 init.d 脚本）。
 check("usb-vbus-gpios = <&gpio_bank3 4 GPIO_ACTIVE_HIGH>" in dts,
       "官方 DTS usb_ssphy 声明 usb-vbus-gpios")

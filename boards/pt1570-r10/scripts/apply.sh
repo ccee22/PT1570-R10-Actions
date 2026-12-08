@@ -149,6 +149,22 @@ PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
 python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts" \
   || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
+# --- 2c) 恢复 2.4G / 5G WiFi 面板灯（DT 驱动的 rtw89 AP LED） ---
+# 老版 132 补丁把 AP LED 硬编码为 GPIO8 active-low（LED_WLAN_5G/2G，实机亮过）；
+# 新版 130 改成从 wifi 节点的 leds 子节点读 reg/label/active-low，官方 DTS 无此
+# 节点 → 灯从未注册。这里给两个 wifi 节点补 leds 子节点（reg=8, active-low,
+# default-trigger 绑 phy0radio/phy1radio），并注入 sysfs trigger 兜底脚本。
+WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
+[ -f "$WLAN_PATCH" ] || { echo "ERROR: patch-wifi-led-gpios.py missing: $WLAN_PATCH" >&2; exit 1; }
+python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-r10-4ge.dts" \
+  || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
+mkdir -p "$SRC/files/etc/init.d"
+cp -f "$ASSETS/files/etc/init.d/pt1570-wifi-leds" "$SRC/files/etc/init.d/pt1570-wifi-leds"
+chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
+grep -q 'LED_WLAN_5G' "$DTS" && grep -q 'LED_WLAN_2G' "$DTS" \
+  || { echo "ERROR: WiFi LED DTS nodes missing after patch" >&2; exit 1; }
+echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
+
 # --- 3) profile 包卫生 ---
 # 3a) tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供，upstream
 #     Device/... 仍列着，保留会导致包闭包与镜像组装不一致（run106 已验证剥离可行）。

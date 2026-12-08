@@ -166,6 +166,23 @@ print("  INFO 官方 thermal deviation = %s（exp 变体为 0xffffd120，"
       "刷机后请对比 /sys/class/thermal/thermal_zone0/temp 读数）"
       % dts[i:i + 30].split("\n")[0].strip())
 
+
+# 7b) 2.4G / 5G WiFi 面板灯（DT 驱动 rtw89 AP LED，2026-12-08 修复）。
+#     老版硬编码 GPIO8 active-low；新版要求 wifi 节点带 leds 子节点。
+for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
+    i = dts.find('label = "%s"' % lbl)
+    blk = dts[max(0, i - 200):i + 400] if i >= 0 else ""
+    check(i >= 0, "官方 DTS 含 WiFi LED " + lbl)
+    check("reg = <8>" in blk and "active-low" in blk,
+          "%s 绑 GPIO8 active-low" % lbl)
+    check('linux,default-trigger = "%s"' % trig in blk,
+          "%s default-trigger = %s" % (lbl, trig))
+check("pcie0_port:" in dts and "pcie1_port:" in dts,
+      "WiFi LED 位于两个 PCIe wifi 节点")
+_led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
+check(os.path.isfile(_led_init) and "LED_WLAN_5G" in read(_led_init),
+      "pt1570-wifi-leds trigger 兜底脚本已注入 rootfs")
+
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
       "官方 DTS 校准偏移 0x2000/0x3000")

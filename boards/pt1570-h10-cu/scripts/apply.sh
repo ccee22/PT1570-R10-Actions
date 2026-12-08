@@ -132,6 +132,17 @@ PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
 python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
   || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
+# --- 2c) 恢复 2.4G / 5G WiFi 面板灯（DT 驱动的 rtw89 AP LED） ---
+# 同 R10：新版 130 补丁要求 wifi 节点带 leds 子节点，官方 DTS 缺失 → 灯不亮。
+WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
+[ -f "$WLAN_PATCH" ] || { echo "ERROR: patch-wifi-led-gpios.py missing: $WLAN_PATCH" >&2; exit 1; }
+python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
+  || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
+mkdir -p "$SRC/files/etc/init.d"
+cp -f "$ASSETS/files/etc/init.d/pt1570-wifi-leds" "$SRC/files/etc/init.d/pt1570-wifi-leds"
+chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
+echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + pt1570-wifi-leds init (trigger fallback)"
+
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：
 # 官方 profile 显式列出，而本仓库 Config.txt 固定 wpad-openssl，wpad-* 互相
