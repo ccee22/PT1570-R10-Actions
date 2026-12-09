@@ -43,18 +43,6 @@ Single shared copy for both rtw89 boards; do not duplicate under boards/.
  }
  
  static inline bool rtw89_is_rtl885xb(struct rtw89_dev *rtwdev)
---- a/drivers/net/wireless/realtek/rtw89/core.c
-+++ b/drivers/net/wireless/realtek/rtw89/core.c
-@@ -499,5 +499,6 @@ static void rtw89_chip_set_txpwr(struct rtw89_dev *rtwdev,
--	/* On AP-FW eFEM boards (e.g. RFE 51/53/54), Linux regulatory/user
--	 * TX power caps are already applied to the by-rate table; vendor
--	 * limit/RU-limit tables cap 2T 160 MHz well below board targets.
-+	/* On AP-FW boards using by-rate tables (eFEM RFE>=51 and RTL8192XB
-+	 * iFEM rfe<51), Linux regulatory/user TX power caps are already
-+	 * applied to the by-rate table; vendor limit/RU-limit tables cap
-+	 * 2T 160 MHz well below board targets.
- 	 */
- 	if (rtw89_ap_fw_use_byr_txpwr(rtwdev)) {
 --- a/drivers/net/wireless/realtek/rtw89/phy.c
 +++ b/drivers/net/wireless/realtek/rtw89/phy.c
 @@ -2736,7 +2736,9 @@ int rtw89_phy_get_hw_max_txpwr_dbm(struct rtw89_dev *rtwdev,
