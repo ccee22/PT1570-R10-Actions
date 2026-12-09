@@ -1,6 +1,5 @@
 #!/bin/bash
-# 三机型共用：feeds update/install + rpcd exec 插件权限/CRLF 归一化。
-# 由原 PT1500-H10 job 的实现提升为公共实现，两个 job 调用同一份脚本。
+# 两机型共用：feeds update/install + rpcd exec 插件权限/CRLF 归一化。
 set -e
 LOG="$GITHUB_WORKSPACE/step-feeds.log"
 : > "$LOG"
@@ -27,7 +26,7 @@ echo "STEP: feeds update -a"
 echo "STEP: drop unused video feed"
 # PT15xx profiles never use the video feed. Keeping it made `make defconfig`
 # emit qt5/qt6 recursive-dependency errors on every build (run#60).
-# kenzok8 must stay: luci-theme-argon is required by all three profiles.
+# kenzok8 must stay: luci-theme-argon is required by both profiles.
 sed -i 's|^src-git video |#src-git video |' feeds.conf.default
 rm -rf feeds/video
 echo "STEP: break openwrt-fttr Kconfig recursion"
@@ -55,4 +54,4 @@ find feeds -path '*/root/usr/libexec/rpcd/*' -type f -print 2>/dev/null | while 
   tr -d '\r' < "$f" > "$f.lf" && cat "$f.lf" > "$f" && rm -f "$f.lf"
   chmod 0755 "$f"
 done || true
-echo "  OK   feeds 安装完成 + rpcd exec 插件 CRLF 归一化（三机型共用）"
+echo "  OK   feeds 安装完成 + rpcd exec 插件 CRLF 归一化（两机型共用）"

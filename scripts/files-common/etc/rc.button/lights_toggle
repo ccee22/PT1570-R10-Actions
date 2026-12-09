@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# PT1570-R10 / PT1570-H10-CU 共用面板灯静默开关（唯一实现，不触发 WPS）。
+# 两板按键丝印均为「指示灯 / 无线」，键码也一致：
+#   gpio3:7 KEY_LIGHTS_TOGGLE -> 事件 lights_toggle 调用本脚本
+#   gpio3:3 KEY_RFKILL        -> 事件 rfkill 走上游 Wi-Fi 开关处理器
+# H10-CU 上游 DTS 原本误写成 KEY_WPS_BUTTON/KEY_WLAN，构建时由
+# scripts/patch-h10-cu-button-keys.py 修正，因此不再需要 wps/wlan 软链。
+# 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控。
+
+[ "$ACTION" = "released" ] || exit 0
+
+STATE_FILE="/var/run/rtl9617c_leds_off"
+PID_FILE="/var/run/wps-led.pid"
+
+stop_wps_led_monitor() {
+	[ -f "$PID_FILE" ] || return 0
+	kill "$(cat "$PID_FILE")" 2>/dev/null || true
+	rm -f "$PID_FILE"
+}
+
+if [ -f "$STATE_FILE" ]; then
+	rm -f "$STATE_FILE"
+	stop_wps_led_monitor
+	[ -x /etc/init.d/led ] && /etc/init.d/led restart >/dev/null 2>&1 || true
+	[ -x /etc/init.d/pon-leds ] && /etc/init.d/pon-leds start >/dev/null 2>&1 || true
+	for led in /sys/class/leds/LED_USB*; do
+		[ -w "$led/trigger" ] && printf 'usbport\n' > "$led/trigger" 2>/dev/null || true
+	done
+	sleep 1
+	[ -x /etc/init.d/pt1570-wifi-leds ] && /etc/init.d/pt1570-wifi-leds apply >/dev/null 2>&1 || true
+	[ -w /sys/class/leds/LED_PWR_G/brightness ] && printf '1\n' > /sys/class/leds/LED_PWR_G/brightness
+	logger -t button "LED stealth mode disabled (panel LEDs restored)"
+else
+	touch "$STATE_FILE"
+	stop_wps_led_monitor
+	[ -x /etc/init.d/pon-leds ] && /etc/init.d/pon-leds stop >/dev/null 2>&1 || true
+	for led in /sys/class/leds/*; do
+		[ -d "$led" ] || continue
+		[ -w "$led/trigger" ] && printf 'none\n' > "$led/trigger" 2>/dev/null || true
+		[ -w "$led/brightness" ] && printf '0\n' > "$led/brightness" 2>/dev/null || true
+	done
+	logger -t button "LED stealth mode enabled (panel LEDs off)"
+fi
+
+exit 0

@@ -10,7 +10,7 @@ can never reach the device:
   * a wrong ORDER makes the boot sweep / IDLE runner / BUSY progress bar run
     across the panel in a scrambled zig-zag. failsafe/led.c walks lamp[0..n]
     strictly by array index, so the array order IS the physical left->right
-    order. The previous R10 build shipped the PT1500 panel order
+    order. The previous R10 build shipped the wrong panel order
     (broadband/phone/USB before the GE lamps), which is the opposite of this
     panel; and it wrongly claimed USB1 (pin 6). WPS (pin 5) was later
     dropped on a wrong assumption it was a button; the FDT dump proved the

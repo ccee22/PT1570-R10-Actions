@@ -56,7 +56,7 @@ case "$CMD" in
     ;;
 
   check-packages)
-    PROFILE="${1:-youhua_pt1570_h10_cu_rtw89_exp}"
+    PROFILE="${1:-youhua_pt1570_h10_cu_2p5g}"
     TI="$ROOT/tmp/.targetinfo"
     if [ ! -f "$TI" ]; then
       echo "::error::missing $TI -- defconfig did not run successfully"
