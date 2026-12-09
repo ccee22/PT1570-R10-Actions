@@ -10,7 +10,8 @@
 #   1) 硬断言上游官方资产覆盖了 exp 变体里所有关键点（缺一 fail fast）；
 #   2) 注入仍需保留的个性化资产：apk 公钥、预置 wireless、共享 140 补丁、
 #      93-pt1570-h10-cu-leds（2.5G PHY 灯覆盖，官方刻意不绑 trigger）；
-#   3) 内核内嵌 rtw89 固件 / regulatory.db（rootfs 挂载前就要可用）；
+#   3) 内核内嵌 rtw89 固件 / regulatory.db（直接取上游 rtw89-ap-firmware
+#      包的 0.27.112 blob，不再注入仓库内旧固件副本；rootfs 挂载前可用）；
 #   4) profile 包卫生：剥离与本仓库基线冲突/不可用的包。
 set -e
 
@@ -229,9 +230,18 @@ PY
 FW_ASSETS="$ASSETS/firmware"
 FW_STAGE="$SRC/target/linux/rtl9617c/embedded-firmware"
 FW_RT_DIR="$FW_STAGE/rtw89"
+UP_FW_DIR="$SRC/package/firmware/rtw89-ap-firmware/files"
 mkdir -p "$FW_RT_DIR"
-cp -f "$FW_ASSETS/rtw8852c_fw.bin" "$FW_RT_DIR/rtw8852c_fw.bin"
-cp -f "$FW_ASSETS/rtw8192xb_fw.bin" "$FW_RT_DIR/rtw8192xb_fw.bin"
+# 上游规范优先：内核内嵌固件直接取上游 57c1733 的 AP FW 0.27.112。
+# boards/pt1570-h10-cu/firmware/*.bin 保留作旧版备份，构建时不再注入。
+for pair in \
+  "rtw8852c_fw.bin:rtw8852c_ap_fw.bin" \
+  "rtw8192xb_fw.bin:rtw8192xb_ap_fw.bin"; do
+  dst=${pair%%:*}; src=${pair#*:}
+  [ -s "$UP_FW_DIR/$src" ] \
+    || { echo "ERROR: upstream AP firmware missing: $UP_FW_DIR/$src" >&2; exit 1; }
+  cp -f "$UP_FW_DIR/$src" "$FW_RT_DIR/$dst"
+done
 cp -f "$FW_ASSETS/regulatory.db" "$FW_STAGE/regulatory.db"
 cp -f "$FW_ASSETS/regulatory.db.p7s" "$FW_STAGE/regulatory.db.p7s"
 [ -s "$FW_STAGE/regulatory.db" ] || { echo "ERROR: regulatory.db missing" >&2; exit 1; }
@@ -262,16 +272,17 @@ for name, want in expected.items():
     p = d / name
     data = p.read_bytes()
     suits = fw_suits(data)
+    got = []
     for payload in suits:
         if len(payload) < 4:
             raise SystemExit('ERROR: %s payload is empty' % name)
-        got = struct.unpack('<I', payload[:4])[0]
-        if got != want:
-            raise SystemExit('ERROR: %s chip/cut mismatch: got 0x%08x, want 0x%08x'
-                             % (name, got, want))
+        got.append(struct.unpack('<I', payload[:4])[0])
+    if want not in got:
+        raise SystemExit('ERROR: %s chip/cut missing: got %s, want 0x%08x'
+                         % (name, ', '.join(hex(x) for x in got), want))
     fmt = 'MFW' if data[0] == 0xff else 'legacy'
-    print('  verified %s %s chip/cut 0x%08x (%d bytes, %d suits)'
-          % (name, fmt, want, len(data), len(suits)))
+    print('  verified %s %s chip/cut 0x%08x in %s (%d bytes, %d suits)'
+          % (name, fmt, want, ','.join(hex(x) for x in got), len(data), len(suits)))
 PY
 KCFG="$SRC/target/linux/rtl9617c/config-6.18"
 sed -i '/^CONFIG_EXTRA_FIRMWARE=/d; /^CONFIG_EXTRA_FIRMWARE_DIR=/d' "$KCFG"

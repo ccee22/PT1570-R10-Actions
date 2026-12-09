@@ -80,3 +80,15 @@ DTS/2.5G 架构防回退、包闭包、双公钥/双镜像源、时区/NTP、LuC
 - 不要在 `test_only` 失败时直接改默认值或关掉断言。
 - 不要用私有 `rtl_ax_ap` 驱动替代主线 `rtw89`。
 - 不要同时选择 QoS v1 与 v2（`CONFLICTS`）。
+
+## 2026-12-09 对齐 upstream 57c1733（滚动基线）
+- 上游 `lyq1996/rtl9617c-openwrt@refactor` 从 `fe6378c2` 前进到 `57c1733`：
+  PR #20 大改 rtw89（补丁统一为 `backports-7.2` 格式、AP FW 升 `0.27.112`、
+  8192XB 2.4G BB/RFK、8852C AP NCTL/RFK、SER/WFO 竞态），PR #21 修 2.5G
+  10/100M 协商。两板 DTS 未变，PON/面板灯/按键注入脚本继续适用。
+- 个性化补丁仍以**上游规范为首**：共享 `140` 只扩展上游 131 的
+  `rtw89_ap_fw_use_byr_txpwr()` 以覆盖 iFEM rfe 50，不再自带 start_ap 钩子。
+- H10-CU 内核内嵌固件改为直接取上游 `rtw89-ap-firmware` 包内 `0.27.112` blob；
+  `boards/pt1570-h10-cu/firmware/*.bin` 旧副本不再注入，仅作备份。
+- workflow 的 WFO 断言改为按内容（`rtl9617c-wfo.h`）识别：上游 `106` 现为
+  `clear-hisr0`，不能再按文件名当 WFO 补丁。
