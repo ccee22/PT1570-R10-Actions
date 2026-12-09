@@ -183,6 +183,7 @@ jobs:
           #   100->104 ap-firmware-variant, 103->121 add-8192xbe,
           #   105->131 ap-ra-and-txpwr, 106->132 rtl9617c-wfo。
           # 新旧命名都接受，滚动 HEAD 与 pin 旧 SHA 均可构建；缺任一会让 5G 功率或 RX 异常。
+          # 注意：57c1733 起 106 已改成 clear-hisr0，WFO 判定改用内容（见下方）。
           RTL_PATCHES="package/kernel/mac80211/patches/rtl"
           for pair in \
             "104-wifi-rtw89-ap-firmware-variant.patch:100-wifi-rtw89-ap-firmware-variant.patch" \
@@ -197,10 +198,16 @@ jobs:
           [ -f "$TXPWR_PATCH" ] || TXPWR_PATCH="$RTL_PATCHES/105-wifi-rtw89-ap-ra-and-txpwr.patch"
           grep -q 'rtw89_phy_cap_wiphy_txpwr' "$TXPWR_PATCH" \
             || { echo "::error::rfe/功率补丁缺 rtw89_phy_cap_wiphy_txpwr 修复"; exit 1; }
-          if [ -f "$RTL_PATCHES/132-wifi-rtw89-rtl9617c-wfo.patch" ] \
-             || [ -f "$RTL_PATCHES/106-wifi-rtw89-rtl9617c-wfo.patch" ]; then
-            echo "  OK   rtw89 WFO RX 路径修复补丁齐全（2026-12-03）"
-          fi
+          # 106 在 57c1733 已不是 WFO 补丁；按内容确认，避免文件名误判。
+          WFO_FOUND=''
+          for f in "$RTL_PATCHES/132-wifi-rtw89-rtl9617c-wfo.patch" \
+                   "$RTL_PATCHES/106-wifi-rtw89-rtl9617c-wfo.patch"; do
+            [ -f "$f" ] || continue
+            if grep -q 'rtl9617c-wfo.h' "$f"; then WFO_FOUND="$f"; break; fi
+          done
+          [ -n "$WFO_FOUND" ] \
+            || { echo "::error::源码缺 rtw89 WFO RX 修复补丁（需含 rtl9617c-wfo.h）"; exit 1; }
+          echo "  OK   rtw89 WFO RX 补丁按内容确认：$WFO_FOUND"
           echo "  OK   rtw89 5G 基线补丁齐全（新 104/121/131/132 或旧 100/103/105/106）"
           # ---- WiFi 默认：型号+频段 SSID / 开放网络 ----
           WF_R10="$GITHUB_WORKSPACE/boards/pt1570-r10/files/etc/config/wireless"
