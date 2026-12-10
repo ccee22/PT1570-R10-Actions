@@ -8,25 +8,29 @@ vendor limit/RU-limit table clear (0xd208[21:20], 0xd21c[18]) no longer
 depends on a user TX-power change and no extra rtw89_ops_start_ap()
 re-apply is needed.
 
-However upstream's helper still requires rfe_type >= 51, which excludes
-RTL8192XB iFEM boards (rfe-type 50, used by PT1570-R10 and PT1570-H10-CU
-2.4G).  On those boards the CN 2.4 GHz CCK table stays capped at 15 dBm
-and UCI txpower is ignored.  This patch only extends the already-upstream
-helper to iFEM and caps the reused RFE54 by-rate table at 20 dBm.
+Upstream 131 (refactor >= 3208b1c) now gates rtw89_ap_fw_use_byr_txpwr()
+at rfe_type >= 50 and fills the CN/WW txpwr-limit tables, so RTL8192XB
+iFEM boards (rfe-type 50, used by PT1570-R10 / H10-CU 2.4G) already take
+the by-rate path natively.  This patch no longer touches the helper; it
+only keeps the 20 dBm cap for iFEM boards, because upstream derives the
+cap from the by-rate table (30 dBm on CN) which is too high without an
+external FEM.
 
 Single shared copy for both rtw89 boards; do not duplicate under boards/.
 
 --- a/drivers/net/wireless/realtek/rtw89/core.h
 +++ b/drivers/net/wireless/realtek/rtw89/core.h
-@@ -8119,13 +8119,23 @@ static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
- static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
- {
+@@ -8126,6 +8126,16 @@ static inline bool rtw89_is_ap_fw(struct rtw89_dev *rtwdev)
  	return rtwdev->variant && rtwdev->variant->ap_fw;
  }
  
 +/* RTL8192XB AP-FW iFEM boards (rfe-type < 51, e.g. PT1570-R10 / H10-CU
-+ * 2.4G) have no external FEM but still need the AP-FW by-rate cap and
-+ * vendor limit-table clear. Define before rtw89_ap_fw_use_byr_txpwr().
++ * 2.4G) have no external FEM. Upstream 131 (refactor >= 3208b1c) already
++ * gates rtw89_ap_fw_use_byr_txpwr() at rfe_type >= 50 and fills the CN/WW
++ * txpwr-limit tables, so the by-rate path is now upstream-native. We only
++ * keep this helper to cap iFEM boards at 20 dBm in phy.c (upstream's
++ * rtw89_phy_get_hw_max_txpwr_dbm() derives the cap from the by-rate table
++ * which allows 30 dBm on CN -- too high for boards without external FEM).
 + */
 +static inline bool rtw89_is_8192xb_ifem(struct rtw89_dev *rtwdev)
 +{
@@ -35,14 +39,6 @@ Single shared copy for both rtw89 boards; do not duplicate under boards/.
 +}
 +
  static inline bool rtw89_ap_fw_use_byr_txpwr(struct rtw89_dev *rtwdev)
- {
- 	return rtw89_is_ap_fw(rtwdev) &&
- 	       rtwdev->chip->chip_gen == RTW89_CHIP_AX &&
--	       rtwdev->efuse.rfe_type >= 51;
-+	       (rtwdev->efuse.rfe_type >= 51 || rtw89_is_8192xb_ifem(rtwdev));
- }
- 
- static inline bool rtw89_is_rtl885xb(struct rtw89_dev *rtwdev)
 --- a/drivers/net/wireless/realtek/rtw89/phy.c
 +++ b/drivers/net/wireless/realtek/rtw89/phy.c
 @@ -2736,7 +2736,9 @@ int rtw89_phy_get_hw_max_txpwr_dbm(struct rtw89_dev *rtwdev,
