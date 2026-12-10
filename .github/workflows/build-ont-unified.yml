@@ -299,7 +299,7 @@ jobs:
                      kmod-rtw89-8192xbe kmod-rtl9617c-wfo rtl8852ce-ap-firmware \
                      rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone \
-                     kmod-gpio-button-hotplug; do
+                     kmod-gpio-button-hotplug luci-theme-argon; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -310,7 +310,8 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
           for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control luci-app-rtl9617c-pe \
-                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo; do
+                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo \
+                     luci-theme-argon; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
@@ -454,6 +455,10 @@ jobs:
             || { echo "ERROR: 镜像缺 cn.ntp.org.cn" >&2; exit 1; }
           grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
+          # ---- Argon 主题：kenzok8 feed 提供，上游 PR#18 删了该 feed，须确认打包进镜像 ----
+          [ -d "$ROOT/www/luci-static/argon" ] \
+            || { echo "ERROR: 镜像缺 Argon 主题静态目录 /www/luci-static/argon（检查 kenzok8 feed）" >&2; exit 1; }
+          echo "  OK   Argon theme present in image: /www/luci-static/argon"
           grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.1.1（三机型统一）" >&2; exit 1; }
           grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
