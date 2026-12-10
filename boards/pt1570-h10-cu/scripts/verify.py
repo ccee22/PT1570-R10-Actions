@@ -219,6 +219,9 @@ _lights_txt = read(_lights)
 check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
       and "/etc/rc.wps" not in _lights_txt,
       "灯键处理器不调用 WPS，恢复分支重绑 WiFi 灯")
+check("uptime_cs" in _lights_txt and "rtl9617c_lights_toggle.ts" in _lights_txt
+      and "bounce ignored" in _lights_txt,
+      "灯键融合上游 150cs 防抖（双写时间戳）")
 
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
