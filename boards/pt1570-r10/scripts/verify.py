@@ -174,8 +174,11 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
     check(i >= 0, "官方 DTS 含 WiFi LED " + lbl)
     check("reg = <8>" in blk and "active-low" in blk,
           "%s 绑 GPIO8 active-low" % lbl)
-    check('linux,default-trigger = "%s"' % trig in blk,
-          "%s default-trigger = %s" % (lbl, trig))
+    # 上游 PR#25 官方 DTS 的 led@8 无 default-trigger；130 补丁不读该属性，
+    # trigger 由 init.d/pt1570-wifi-leds 运行时绑 netdev。仅显式声明时校验值。
+    if 'linux,default-trigger' in blk:
+        check('linux,default-trigger = "%s"' % trig in blk,
+              "%s default-trigger = %s（若声明）" % (lbl, trig))
 # dts 里端口是引用写法 &pcie0_port { ... };（label 定义写法只在 dtsi）。
 # 同时校验两颗灯分别落在 5G / 2.4G 节点区间内。
 _p0 = dts.find("&pcie0_port {")
