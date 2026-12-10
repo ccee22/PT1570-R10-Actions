@@ -93,8 +93,12 @@ def main() -> None:
         blk = text[max(0, blk_start - 200):blk_start + 400]
         if "reg = <8>" not in blk or "active-low" not in blk:
             raise SystemExit(f"ERROR: {label} block lost reg=8 / active-low")
-        if f'linux,default-trigger = "{trigger}"' not in blk:
-            raise SystemExit(f"ERROR: {label} missing default-trigger {trigger}")
+        # 上游 PR#25 官方 DTS 已含 led@8 但不带 default-trigger；
+        # 上游 130 用 led_classdev_register_ext 不读该属性，trigger 由
+        # init.d/pt1570-wifi-leds 运行时绑 netdev。故仅在显式声明时校验值。
+        if 'linux,default-trigger' in blk and \
+           f'linux,default-trigger = "{trigger}"' not in blk:
+            raise SystemExit(f"ERROR: {label} default-trigger mismatch (expected {trigger})")
     print("  OK   WiFi LED DTS nodes verified (GPIO8 active-low, phy0=2.4G/phy1=5G)")
 
 
