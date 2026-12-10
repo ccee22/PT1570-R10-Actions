@@ -56,8 +56,12 @@ def patch(text: str, path: str) -> str:
     for pin in (7, 3):
         if f"gpios = <&gpio_bank3 {pin} GPIO_ACTIVE_LOW>;" not in block:
             raise SystemExit(f"ERROR: {path} gpio_bank3:{pin} definition lost")
-    if block.count("debounce-interval = <60>;") < 3:
-        raise SystemExit(f"ERROR: {path} debounce settings lost")
+    # 上游 PR#25（3208b1c）把 debounce 从 60 优化到 100ms；两者都视为合法，
+    # 只要三个键的 debounce 值一致且非 0 即可（防止误改/丢失）。
+    dbg = re.findall(r'debounce-interval = <(\d+)>;', block)
+    if len(dbg) < 3 or any(int(v) == 0 for v in dbg) or len(set(dbg)) != 1:
+        raise SystemExit(f"ERROR: {path} debounce settings lost: {dbg}")
+    print(f"  debounce = <{dbg[0]}> x{len(dbg)}（60 旧版 / 100 上游 PR#25 均可）")
 
     print(f"  {'patched' if n1 or n2 else 'OK'}: {path} gpio-keys = "
           "LED(KEY_LIGHTS_TOGGLE,gpio3:7) + Wi-Fi(KEY_RFKILL,gpio3:3)")
