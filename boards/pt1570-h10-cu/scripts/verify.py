@@ -137,9 +137,11 @@ check("realtek,hisgmii" in dts and "realtek,serdes-option-mode = <1>" in dts,
 check('phy-mode = "2500base-x"' in dts and 'label = "lan1"' in dts,
       "官方 DTS port@6 = lan1 / 2500base-x")
 
-# 6) 面板灯：官方已删幽灵 LED_EPHY0；GE 三口由官方 01_leds 绑 netdev。
-check('label = "LED_EPHY0"' not in dts,
-      "官方 DTS 已移除幽灵 LED_EPHY0（2.5G 口灯由 PHY LED engine 驱动）")
+# 6) 面板灯：上游 PR#25（3208b1c）把 LED_EPHY0 作为 2.5G 面板灯
+#    （gpio_bank0 4 ACTIVE_LOW，01_leds 绑 lan1），jack lamp 仍由 PHY engine 驱动。
+check('label = "LED_EPHY0"' in dts
+      and 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' in dts,
+      "官方 DTS 含 2.5G 面板灯 LED_EPHY0（bank0 4 ACTIVE_LOW）")
 for pair in ['lan2" "LAN2" "LED_EPHY1', 'lan3" "LAN3" "LED_EPHY2',
              'lan4" "LAN4" "LED_EPHY3', 'wan" "WAN" "LED_PPP_G']:
     check(pair in board_leds, "官方 01_leds 含绑定 " + pair)
