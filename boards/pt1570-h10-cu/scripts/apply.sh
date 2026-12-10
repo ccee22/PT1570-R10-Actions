@@ -171,6 +171,9 @@ mkdir -p "$SRC/files/etc/rc.button"
   || { echo "ERROR: shared LED button asset missing under $COMMON_BTN" >&2; exit 1; }
 cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
+grep -q 'uptime_cs' "$SRC/files/etc/rc.button/lights_toggle" \
+  && grep -q 'rtl9617c_lights_toggle.ts' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: lights_toggle upstream debounce missing" >&2; exit 1; }
 # 键码修正后事件名已是 lights_toggle / rfkill，不再需要 wps/wlan 兼容软链。
 rm -f "$SRC/files/etc/rc.button/wps" "$SRC/files/etc/rc.button/wlan"
 ! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
