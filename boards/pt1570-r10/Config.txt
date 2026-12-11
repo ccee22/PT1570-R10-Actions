@@ -31,6 +31,15 @@ CONFIG_PACKAGE_tc-tiny=y
 CONFIG_PACKAGE_ubi-utils=y
 CONFIG_PACKAGE_nand-utils=y
 CONFIG_PACKAGE_block-mount=y
+# ---- libatomic1：iperf3 等包依赖它；它是 target 专用 toolchain 包，不在通用
+# apk 源里，必须编进固件内置，否则 apk add iperf3 报 libatomic1 no such package ----
+CONFIG_PACKAGE_libatomic=y
+# ---- USB 存储自动挂载：xHCI(USB3) 控制器上游已内置；补大容量存储驱动 +
+# ext4/vfat 文件系统 + blockd 热插拔守护进程，配合首启 fstab anon_mount=1 自动挂 U 盘 ----
+CONFIG_PACKAGE_kmod-usb-storage=y
+CONFIG_PACKAGE_kmod-fs-ext4=y
+CONFIG_PACKAGE_kmod-fs-vfat=y
+CONFIG_PACKAGE_blockd=y
 # ---- LuCI / 网络 ----
 CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-ssl=y

@@ -123,4 +123,40 @@ grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-d
 grep -q "network.lan.ipaddr='192.168.1.1/24'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
 echo "  OK   LAN 192.168.1.1/24 + DHCPv4 server 首启启用（三机型统一）"
 
+# ---- 8. USB 存储自动挂载（首启 uci-defaults，两机型统一）----
+cp -f "$HERE/files-common/etc/uci-defaults/99-pt15xx-usb-automount" \
+      "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount"
+chmod 0755 "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount"
+grep -q "anon_mount='1'" "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount" \
+  || { echo "ERROR: USB automount uci-defaults 缺 anon_mount=1" >&2; exit 1; }
+grep -q "init.d/blockd enable" "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount" \
+  || { echo "ERROR: USB automount uci-defaults 缺 blockd enable" >&2; exit 1; }
+echo "  OK   USB 存储热插拔自动挂载首启启用（anon_mount=1 + blockd）"
+
+# ---- 9. IPTV v2 界面中文化（覆盖 luci-app 包安装的英文原版）----
+# luci-app-rtl9617c-iptv-v2 上游界面为英文，且无 zh-cn .lmo 包。LuCI 的 _()
+# 未命中翻译时回退显示 key 本身，故直接把 4 个 JS 的 key 与 menu.json 的
+# title 换成中文随 files/ 覆盖进镜像，实现全中文界面（无需生成 lmo 二进制）。
+XM_VIEW="$ROOT/files/www/luci-static/resources/view/rtl9617c-iptv-v2"
+XM_RES="$ROOT/files/www/luci-static/resources/rtl9617c-iptv-v2"
+mkdir -p "$XM_VIEW" "$XM_RES" "$ROOT/files/usr/share/luci/menu.d"
+cp -f "$HERE/files-common/www/luci-static/resources/view/rtl9617c-iptv-v2/overview.js" "$XM_VIEW/overview.js"
+cp -f "$HERE/files-common/www/luci-static/resources/view/rtl9617c-iptv-v2/proxy.js"    "$XM_VIEW/proxy.js"
+cp -f "$HERE/files-common/www/luci-static/resources/view/rtl9617c-iptv-v2/m2u.js"      "$XM_VIEW/m2u.js"
+cp -f "$HERE/files-common/www/luci-static/resources/rtl9617c-iptv-v2/common.js"   "$XM_RES/common.js"
+cp -f "$HERE/files-common/usr/share/luci/menu.d/luci-app-rtl9617c-iptv-v2.json" \
+      "$ROOT/files/usr/share/luci/menu.d/luci-app-rtl9617c-iptv-v2.json"
+chmod 0644 "$XM_VIEW/overview.js" "$XM_VIEW/proxy.js" "$XM_VIEW/m2u.js" \
+           "$XM_RES/common.js" \
+           "$ROOT/files/usr/share/luci/menu.d/luci-app-rtl9617c-iptv-v2.json"
+# 断言：中文界面已覆盖（含中文字符），且关键英文标题已消失
+grep -q "选择光猫处理运营商" "$XM_VIEW/overview.js" \
+  || { echo "ERROR: IPTV v2 overview.js 中文覆盖缺失" >&2; exit 1; }
+grep -q "概览与拓扑" "$ROOT/files/usr/share/luci/menu.d/luci-app-rtl9617c-iptv-v2.json" \
+  || { echo "ERROR: IPTV v2 menu.json 中文标题缺失" >&2; exit 1; }
+! grep -q '"title": "Overview & Topology"' \
+  "$ROOT/files/usr/share/luci/menu.d/luci-app-rtl9617c-iptv-v2.json" \
+  || { echo "ERROR: IPTV v2 menu.json 仍为英文标题" >&2; exit 1; }
+echo "  OK   IPTV v2 界面中文化（4 JS + menu.json 覆盖，_() key 全中文）"
+
 echo "COMMON_BASELINE_OK=True"

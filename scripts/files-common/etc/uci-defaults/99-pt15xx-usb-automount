@@ -1,0 +1,28 @@
+#!/bin/sh
+# PT15xx 两机型首启统一：开启 USB 存储热插拔自动挂载。
+#
+# 背景：固件已内置 kmod-usb-storage / kmod-fs-ext4 / kmod-fs-vfat / blockd，
+# xHCI(USB3) 控制器由上游 DTS 提供。但上游默认 fstab 的 anon_mount=0，
+# 插入 U 盘不会自动挂载。这里把全局自动挂载打开，blockd + hotplug
+# (/etc/hotplug.d/block/10-mount) 即可把未声明的 USB 分区挂到 /mnt/sdX1。
+#
+# 只改 config global，不碰用户已有的 config mount 条目（如 /rom）。
+# uci-defaults 机制执行后本脚本自删，仅在首次启动/升级后跑一次。
+
+cfg=/etc/config/fstab
+[ -f "$cfg" ] || exit 0
+
+uci -q get fstab.@global[0] >/dev/null 2>&1 || {
+  uci add fstab global >/dev/null 2>&1
+}
+uci -q set fstab.@global[0].anon_mount='1'
+uci -q set fstab.@global[0].auto_mount='1'
+uci -q set fstab.@global[0].anon_swap='0'
+uci -q set fstab.@global[0].auto_swap='1'
+uci -q set fstab.@global[0].check_fs='0'
+uci -q commit fstab
+
+# 确保 blockd 在开机时运行（新装/升级场景）
+/etc/init.d/blockd enable >/dev/null 2>&1
+
+exit 0
