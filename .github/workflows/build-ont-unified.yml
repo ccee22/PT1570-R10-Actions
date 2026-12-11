@@ -300,7 +300,8 @@ jobs:
                      rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone \
                      kmod-gpio-button-hotplug luci-theme-argon \
-                     luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy; do
+                     luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy \
+                     libatomic kmod-usb-storage kmod-fs-ext4 kmod-fs-vfat blockd; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -312,7 +313,8 @@ jobs:
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
           for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control luci-app-rtl9617c-pe \
                      luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo \
-                     luci-theme-argon luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy; do
+                     luci-theme-argon luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy \
+                     libatomic kmod-usb-storage kmod-fs-ext4 kmod-fs-vfat blockd; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"

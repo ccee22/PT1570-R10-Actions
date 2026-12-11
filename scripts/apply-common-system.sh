@@ -123,4 +123,14 @@ grep -q "dhcp.lan.dhcpv4='server'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-d
 grep -q "network.lan.ipaddr='192.168.1.1/24'" "$ROOT/files/etc/uci-defaults/98-pt15xx-lan-dhcp"
 echo "  OK   LAN 192.168.1.1/24 + DHCPv4 server 首启启用（三机型统一）"
 
+# ---- 8. USB 存储自动挂载（首启 uci-defaults，两机型统一）----
+cp -f "$HERE/files-common/etc/uci-defaults/99-pt15xx-usb-automount" \
+      "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount"
+chmod 0755 "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount"
+grep -q "anon_mount='1'" "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount" \
+  || { echo "ERROR: USB automount uci-defaults 缺 anon_mount=1" >&2; exit 1; }
+grep -q "init.d/blockd enable" "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-automount" \
+  || { echo "ERROR: USB automount uci-defaults 缺 blockd enable" >&2; exit 1; }
+echo "  OK   USB 存储热插拔自动挂载首启启用（anon_mount=1 + blockd）"
+
 echo "COMMON_BASELINE_OK=True"
