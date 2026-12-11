@@ -43,11 +43,11 @@ echo "STEP: ensure rtp2httpd feed (IPTV v2 WITH_RTP2HTTPD dependency)"
 # package, which upstream feeds do not provide. Provide it as a single-package
 # src-link feed (vendored from immortalwrt/packages@aac448d2, PKG_HASH pinned)
 # to avoid pulling the whole immortalwrt/packages tree and its symbol clashes.
-IPTV_FEED="$GITHUB_WORKSPACE/feeds/iptv-extra"
+IPTV_FEED="$GITHUB_WORKSPACE/feeds/iptvextra"
 [ -f "$IPTV_FEED/rtp2httpd/Makefile" ] \
   || { echo "::error::missing vendored rtp2httpd feed at $IPTV_FEED"; exit 1; }
-if ! grep -q '^src-link iptv-extra ' feeds.conf.default; then
-  echo "src-link iptv-extra $IPTV_FEED" >> feeds.conf.default
+if ! grep -q '^src-link iptvextra ' feeds.conf.default; then
+  echo "src-link iptvextra $IPTV_FEED" >> feeds.conf.default
 fi
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
@@ -56,9 +56,9 @@ echo "STEP: verify luci-theme-argon feed package present"
   || { echo "::error::kenzok8 feed 缺 luci-theme-argon，固件将无 Argon 主题"; exit 1; }
 echo "  OK   luci-theme-argon package found in feeds/kenzok8"
 echo "STEP: verify rtp2httpd feed package present"
-[ -f feeds/iptv-extra/rtp2httpd/Makefile ] \
-  || { echo "::error::iptv-extra feed 缺 rtp2httpd，IPTV v2 将无 Web 播放器"; exit 1; }
-echo "  OK   rtp2httpd package found in feeds/iptv-extra"
+[ -f feeds/iptvextra/rtp2httpd/Makefile ] \
+  || { echo "::error::iptvextra feed 缺 rtp2httpd，IPTV v2 将无 Web 播放器"; exit 1; }
+echo "  OK   rtp2httpd package found in feeds/iptvextra"
 echo "STEP: drop unused video feed"
 # PT15xx profiles never use the video feed. Keeping it made `make defconfig`
 # emit qt5/qt6 recursive-dependency errors on every build (run#60).
