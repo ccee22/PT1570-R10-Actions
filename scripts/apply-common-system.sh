@@ -133,4 +133,57 @@ grep -q "init.d/blockd enable" "$ROOT/files/etc/uci-defaults/99-pt15xx-usb-autom
   || { echo "ERROR: USB automount uci-defaults 缺 blockd enable" >&2; exit 1; }
 echo "  OK   USB 存储热插拔自动挂载首启启用（anon_mount=1 + blockd）"
 
+# ---- 9. XxEasyMesh 2.0.3 内置（两机型统一，静态 Go 二进制免依赖）----
+# 分发包为预编译 aarch64 静态二进制，无动态库/libc 依赖；按官方 install.sh
+# 的目标路径注入 rootfs，首启由 97-pt15xx-xxeasymesh 启用。逐文件 cp 以保留
+# 权限（二进制/init/cgi/rpcd/view 需可执行，配置/JSON 为 0644）。
+XM="$HERE/files-common"
+mkdir -p "$ROOT/files/usr/bin" \
+         "$ROOT/files/usr/libexec/rpcd" \
+         "$ROOT/files/etc/init.d" \
+         "$ROOT/files/etc/config" \
+         "$ROOT/files/etc/xxeasymesh/vendors" \
+         "$ROOT/files/usr/share/luci/menu.d" \
+         "$ROOT/files/usr/share/rpcd/acl.d" \
+         "$ROOT/files/www/cgi-bin" \
+         "$ROOT/files/www/luci-static/resources/view/xxeasymesh"
+cp -f "$XM/usr/bin/xxeasymeshd"     "$ROOT/files/usr/bin/xxeasymeshd"
+cp -f "$XM/usr/libexec/xxeasymesh-join-ap.sh" \
+                                    "$ROOT/files/usr/libexec/xxeasymesh-join-ap.sh"
+cp -f "$XM/etc/init.d/xxeasymesh"   "$ROOT/files/etc/init.d/xxeasymesh"
+cp -f "$XM/etc/config/xxeasymesh"   "$ROOT/files/etc/config/xxeasymesh"
+cp -f "$XM/etc/xxeasymesh/vendors/"*.json "$ROOT/files/etc/xxeasymesh/vendors/"
+cp -f "$XM/usr/libexec/rpcd/xxeasymesh" \
+                                    "$ROOT/files/usr/libexec/rpcd/xxeasymesh"
+cp -f "$XM/usr/share/luci/menu.d/luci-app-xxeasymesh.json" \
+                                    "$ROOT/files/usr/share/luci/menu.d/luci-app-xxeasymesh.json"
+cp -f "$XM/usr/share/rpcd/acl.d/luci-app-xxeasymesh.json" \
+                                    "$ROOT/files/usr/share/rpcd/acl.d/luci-app-xxeasymesh.json"
+cp -f "$XM/www/cgi-bin/xxeasymesh-proxy" \
+                                    "$ROOT/files/www/cgi-bin/xxeasymesh-proxy"
+cp -f "$XM/www/luci-static/resources/view/xxeasymesh/overview.js" \
+                                    "$ROOT/files/www/luci-static/resources/view/xxeasymesh/overview.js"
+cp -f "$XM/etc/uci-defaults/97-pt15xx-xxeasymesh" \
+                                    "$ROOT/files/etc/uci-defaults/97-pt15xx-xxeasymesh"
+chmod 0755 "$ROOT/files/usr/bin/xxeasymeshd" \
+           "$ROOT/files/usr/libexec/xxeasymesh-join-ap.sh" \
+           "$ROOT/files/etc/init.d/xxeasymesh" \
+           "$ROOT/files/usr/libexec/rpcd/xxeasymesh" \
+           "$ROOT/files/www/cgi-bin/xxeasymesh-proxy" \
+           "$ROOT/files/etc/uci-defaults/97-pt15xx-xxeasymesh"
+chmod 0644 "$ROOT/files/etc/config/xxeasymesh" \
+           "$ROOT/files/usr/share/luci/menu.d/luci-app-xxeasymesh.json" \
+           "$ROOT/files/usr/share/rpcd/acl.d/luci-app-xxeasymesh.json" \
+           "$ROOT/files/www/luci-static/resources/view/xxeasymesh/overview.js" \
+           "$ROOT/files/etc/xxeasymesh/vendors/"*.json
+# 断言：二进制存在且非空（防 cp 漏文件导致固件带空壳）
+[ -s "$ROOT/files/usr/bin/xxeasymeshd" ] \
+  || { echo "ERROR: xxeasymeshd 未注入或为空" >&2; exit 1; }
+grep -q "config global 'main'" "$ROOT/files/etc/config/xxeasymesh" \
+  || { echo "ERROR: xxeasymesh UCI 配置缺失" >&2; exit 1; }
+grep -q "/etc/init.d/xxeasymesh enable" \
+  "$ROOT/files/etc/uci-defaults/97-pt15xx-xxeasymesh" \
+  || { echo "ERROR: xxeasymesh 首启启用脚本缺 enable" >&2; exit 1; }
+echo "  OK   XxEasyMesh 2.0.3 内置（二进制 + init + UCI + LuCI + vendors，首启启用）"
+
 echo "COMMON_BASELINE_OK=True"

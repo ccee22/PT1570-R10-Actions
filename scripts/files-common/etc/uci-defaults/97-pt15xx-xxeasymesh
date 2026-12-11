@@ -1,0 +1,30 @@
+#!/bin/sh
+# XxEasyMesh 首启启用（两机型通用）。
+# 二进制/配置/init/LuCI 已随固件注入到 rootfs；此处只负责：
+#   1. 幂等补全 UCI 默认值（保留用户已有配置）
+#   2. enable + restart 服务
+#   3. 清理 LuCI 缓存，让内嵌的菜单/视图立即生效
+# 若用户后续手动卸载（/etc/init.d/xxeasymesh disable），本脚本仅首启执行，不会复活。
+
+[ -x /etc/init.d/xxeasymesh ] || exit 0
+
+# 幂等补默认值：只在缺项时写，不覆盖用户已有配置
+for kv in \
+    "enabled 1" \
+    "role auto" \
+    "web_port 7890" \
+    "web_bind 0.0.0.0" \
+    "bridge br-lan" \
+    "vendor_dir /etc/xxeasymesh/vendors" \
+    "spec_path /etc/xxeasymesh/spec.json" \
+    "backup_dir /etc/xxeasymesh/backup"; do
+    set -- $kv
+    uci -q get "xxeasymesh.main.$1" >/dev/null 2>&1 || uci set "xxeasymesh.main.$1=$2"
+done
+uci commit xxeasymesh
+
+/etc/init.d/xxeasymesh enable >/dev/null 2>&1
+/etc/init.d/xxeasymesh restart >/dev/null 2>&1
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache 2>/dev/null
+
+exit 0
