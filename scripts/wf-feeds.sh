@@ -21,17 +21,33 @@ trap '
   fi
 ' EXIT
 
-echo "STEP: ensure kenzok8 feed (luci-theme-argon provider)"
-# lyq1996 refactor >= 3208b1c (PR#18 hardening) removed the kenzok8 feed from
-# feeds.conf.default. Both PT15xx profiles select CONFIG_PACKAGE_luci-theme-argon=y,
-# so without this feed `make defconfig` silently drops the symbol and the built
-# firmware ships without Argon. Re-add it at the same pinned SHA the old baseline
-# used (17d5881) so the theme stays available and builds stay reproducible.
-if ! grep -q '^src-git kenzok8 ' feeds.conf.default; then
-  echo 'src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git^17d58810c2a827c51a97e5858d1b1e0559bae63d' >> feeds.conf.default
-  echo "  OK   re-added kenzok8 feed (pinned 17d5881) for luci-theme-argon"
+echo "STEP: ensure kenzok8 feed (luci-theme-argon provider, rolling HEAD)"
+# lyq1996 refactor >= 3208b1c (PR#18 hardening) removed the kenzok8 feed.
+# Both PT15xx profiles select CONFIG_PACKAGE_luci-theme-argon=y; without the
+# feed `make defconfig` silently drops the symbol. Re-add it WITHOUT a SHA pin
+# so each build tracks the kenzok8 master HEAD (Argon 3.2.1+). Correctness is
+# guaranteed by the downstream assertions: package present in feed + theme
+# static dir present in the built image. If a future kenzok8 revision breaks
+# the build, pin by appending ^<sha> to the src-git line below.
+if grep -q '^src-git kenzok8 ' feeds.conf.default; then
+  # strip any leftover ^<sha> pin -> rolling
+  sed -i 's#\(^src-git kenzok8 [^ ]*\)\^.*$#\1#' feeds.conf.default
+  echo "  OK   kenzok8 feed set to rolling HEAD"
 else
-  echo "  OK   kenzok8 feed already present"
+  echo 'src-git kenzok8 https://github.com/kenzok8/openwrt-packages.git' >> feeds.conf.default
+  echo "  OK   re-added kenzok8 feed (rolling HEAD) for luci-theme-argon"
+fi
+
+echo "STEP: ensure rtp2httpd feed (IPTV v2 WITH_RTP2HTTPD dependency)"
+# luci-app-rtl9617c-iptv-v2's WITH_RTP2HTTPD suboption needs the rtp2httpd
+# package, which upstream feeds do not provide. Provide it as a single-package
+# src-link feed (vendored from immortalwrt/packages@aac448d2, PKG_HASH pinned)
+# to avoid pulling the whole immortalwrt/packages tree and its symbol clashes.
+IPTV_FEED="$GITHUB_WORKSPACE/feeds/iptv-extra"
+[ -f "$IPTV_FEED/rtp2httpd/Makefile" ] \
+  || { echo "::error::missing vendored rtp2httpd feed at $IPTV_FEED"; exit 1; }
+if ! grep -q '^src-link iptv-extra ' feeds.conf.default; then
+  echo "src-link iptv-extra $IPTV_FEED" >> feeds.conf.default
 fi
 echo "STEP: feeds update -a"
 ./scripts/feeds update -a
@@ -39,6 +55,10 @@ echo "STEP: verify luci-theme-argon feed package present"
 [ -d feeds/kenzok8/luci-theme-argon ] \
   || { echo "::error::kenzok8 feed 缺 luci-theme-argon，固件将无 Argon 主题"; exit 1; }
 echo "  OK   luci-theme-argon package found in feeds/kenzok8"
+echo "STEP: verify rtp2httpd feed package present"
+[ -f feeds/iptv-extra/rtp2httpd/Makefile ] \
+  || { echo "::error::iptv-extra feed 缺 rtp2httpd，IPTV v2 将无 Web 播放器"; exit 1; }
+echo "  OK   rtp2httpd package found in feeds/iptv-extra"
 echo "STEP: drop unused video feed"
 # PT15xx profiles never use the video feed. Keeping it made `make defconfig`
 # emit qt5/qt6 recursive-dependency errors on every build (run#60).
