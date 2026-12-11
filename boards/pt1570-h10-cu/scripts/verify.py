@@ -137,9 +137,11 @@ check("realtek,hisgmii" in dts and "realtek,serdes-option-mode = <1>" in dts,
 check('phy-mode = "2500base-x"' in dts and 'label = "lan1"' in dts,
       "官方 DTS port@6 = lan1 / 2500base-x")
 
-# 6) 面板灯：官方已删幽灵 LED_EPHY0；GE 三口由官方 01_leds 绑 netdev。
-check('label = "LED_EPHY0"' not in dts,
-      "官方 DTS 已移除幽灵 LED_EPHY0（2.5G 口灯由 PHY LED engine 驱动）")
+# 6) 面板灯：上游 PR#25（3208b1c）把 LED_EPHY0 作为 2.5G 面板灯
+#    （gpio_bank0 4 ACTIVE_LOW，01_leds 绑 lan1），jack lamp 仍由 PHY engine 驱动。
+check('label = "LED_EPHY0"' in dts
+      and 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' in dts,
+      "官方 DTS 含 2.5G 面板灯 LED_EPHY0（bank0 4 ACTIVE_LOW）")
 for pair in ['lan2" "LAN2" "LED_EPHY1', 'lan3" "LAN3" "LED_EPHY2',
              'lan4" "LAN4" "LED_EPHY3', 'wan" "WAN" "LED_PPP_G']:
     check(pair in board_leds, "官方 01_leds 含绑定 " + pair)
@@ -175,8 +177,11 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
     check(i >= 0, "官方 DTS 含 WiFi LED " + lbl)
     check("reg = <8>" in blk and "active-low" in blk,
           "%s 绑 GPIO8 active-low" % lbl)
-    check('linux,default-trigger = "%s"' % trig in blk,
-          "%s default-trigger = %s" % (lbl, trig))
+    # 上游 PR#25 官方 DTS 的 led@8 无 default-trigger；130 补丁不读该属性，
+    # trigger 由 init.d/pt1570-wifi-leds 运行时绑 netdev。仅显式声明时校验值。
+    if 'linux,default-trigger' in blk:
+        check('linux,default-trigger = "%s"' % trig in blk,
+              "%s default-trigger = %s（若声明）" % (lbl, trig))
 # dts 里端口是引用写法 &pcie0_port { ... };（label 定义写法只在 dtsi）。
 # 同时校验两颗灯分别落在 5G / 2.4G 节点区间内。
 _p0 = dts.find("&pcie0_port {")
@@ -219,6 +224,9 @@ _lights_txt = read(_lights)
 check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
       and "/etc/rc.wps" not in _lights_txt,
       "灯键处理器不调用 WPS，恢复分支重绑 WiFi 灯")
+check("uptime_cs" in _lights_txt and "rtl9617c_lights_toggle.ts" in _lights_txt
+      and "bounce ignored" in _lights_txt,
+      "灯键融合上游 150cs 防抖（双写时间戳）")
 
 # 8) factory 校准单元。
 check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,

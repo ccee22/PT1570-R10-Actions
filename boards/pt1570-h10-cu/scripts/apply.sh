@@ -107,10 +107,13 @@ grep -q 'realtek,hisgmii' "$DTS" && grep -q 'realtek,serdes-option-mode = <1>' "
   || { echo "ERROR: 官方 DTS 缺 2.5G PHY HisGMII/serdes-option-mode" >&2; exit 1; }
 grep -q 'phy-mode = "2500base-x"' "$DTS" \
   || { echo "ERROR: 官方 DTS 缺 port@6 2500base-x（2.5G 口）" >&2; exit 1; }
-# 2f) 面板灯：官方 DTS 已按实机结论去掉幽灵 LED_EPHY0（2.5G 口灯由 PHY LED
-#     engine 驱动，GPIO EPHY0 不对应实体口）。
-! grep -q 'label = "LED_EPHY0"' "$DTS" \
-  || { echo "ERROR: 官方 DTS 仍有幽灵 LED_EPHY0（2.5G 口灯会误指示）" >&2; exit 1; }
+# 2f) 面板灯：上游 PR#25（3208b1c）已把 LED_EPHY0 扶正为 2.5G 面板灯
+#     （gpio_bank0 4 ACTIVE_LOW，01_leds 绑 lan1）；RJ45 口内灯仍由 RTL8221B
+#     PHY LED engine 驱动（init.d/pt1570-h10-cu-leds）。两者是不同物理灯，
+#     面板灯 = GPIO EPHY0，jack lamp = PHY engine，不冲突。
+grep -q 'label = "LED_EPHY0"' "$DTS" \
+  && grep -q 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' "$DTS" \
+  || { echo "ERROR: 官方 DTS 缺 2.5G 面板灯 LED_EPHY0（bank0 4 ACTIVE_LOW）" >&2; exit 1; }
 # 2g) 温度：0xfffcd120 = -208.6C 会开机即 critical trip 关机，绝不能出现。
 ! grep -q 'deviation = <0xfffcd120>' "$DTS" \
   || { echo "ERROR: 官方 DTS 带致命 thermal 值 0xfffcd120" >&2; exit 1; }
@@ -171,6 +174,9 @@ mkdir -p "$SRC/files/etc/rc.button"
   || { echo "ERROR: shared LED button asset missing under $COMMON_BTN" >&2; exit 1; }
 cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
+grep -q 'uptime_cs' "$SRC/files/etc/rc.button/lights_toggle" \
+  && grep -q 'rtl9617c_lights_toggle.ts' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: lights_toggle upstream debounce missing" >&2; exit 1; }
 # 键码修正后事件名已是 lights_toggle / rfkill，不再需要 wps/wlan 兼容软链。
 rm -f "$SRC/files/etc/rc.button/wps" "$SRC/files/etc/rc.button/wlan"
 ! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \

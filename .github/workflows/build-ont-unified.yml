@@ -299,7 +299,8 @@ jobs:
                      kmod-rtw89-8192xbe kmod-rtl9617c-wfo rtl8852ce-ap-firmware \
                      rtl8192xbe-ap-firmware wireless-regdb luci-app-rtl9617c-qos-v2 \
                      luci-i18n-rtl9617c-qos-v2-zh-cn tc-tiny kmod-nft-fullcone \
-                     kmod-gpio-button-hotplug; do
+                     kmod-gpio-button-hotplug luci-theme-argon \
+                     luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy; do
             if ! grep -q "^CONFIG_PACKAGE_${sym}=y$" .config; then
               sed -i "/^# CONFIG_PACKAGE_${sym} is not set$/d; /^CONFIG_PACKAGE_${sym}=/d" .config
               echo "CONFIG_PACKAGE_${sym}=y" >> .config
@@ -310,7 +311,8 @@ jobs:
           grep -q "^CONFIG_TARGET_rtl9617c_generic_DEVICE_${PROFILE}=y$" .config \
             || { echo "ERROR: profile $PROFILE not enabled" >&2; exit 1; }
           for sym in wpad-openssl hostapd-common iw fitblk rtl9617c-pon-control luci-app-rtl9617c-pe \
-                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo; do
+                     luci-app-rtl9617c-qos-v2 tc-tiny kmod-nft-fullcone kmod-rtl9617c-wfo \
+                     luci-theme-argon luci-app-rtl9617c-iptv-v2 rtp2httpd omcproxy; do
             grep -q "^CONFIG_PACKAGE_${sym}=y$" .config \
               || { echo "ERROR: $sym dropped after defconfig" >&2; exit 1; }
             echo "  OK   $sym"
@@ -454,6 +456,22 @@ jobs:
             || { echo "ERROR: 镜像缺 cn.ntp.org.cn" >&2; exit 1; }
           grep -q "system.ntp.server='ntp.fudan.edu.cn'" "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像缺 ntp.fudan.edu.cn" >&2; exit 1; }
+          # ---- Argon 主题：kenzok8 feed 提供，上游 PR#18 删了该 feed，须确认打包进镜像 ----
+          [ -d "$ROOT/www/luci-static/argon" ] \
+            || { echo "ERROR: 镜像缺 Argon 主题静态目录 /www/luci-static/argon（检查 kenzok8 feed）" >&2; exit 1; }
+          echo "  OK   Argon theme present in image: /www/luci-static/argon"
+          # ---- IPTV 卸载：确认 iptv-v2 / m2u-joiner / msd / rtp2httpd 已装入镜像 ----
+          [ -f "$ROOT/etc/config/rtl9617c_iptv_v2" ] \
+            || { echo "ERROR: 镜像缺 /etc/config/rtl9617c_iptv_v2（IPTV v2 未打包）" >&2; exit 1; }
+          [ -x "$ROOT/usr/sbin/rtl9617c-iptv-m2u-joiner" ] \
+            || { echo "ERROR: 镜像缺 PE 0-CPU M2U joiner" >&2; exit 1; }
+          [ -x "$ROOT/usr/sbin/rtl9617c-iptv-msd" ] \
+            || { echo "ERROR: 镜像缺 IPTV msd (FCC/RTSP)" >&2; exit 1; }
+          [ -x "$ROOT/usr/bin/rtp2httpd" ] \
+            || { echo "ERROR: 镜像缺 /usr/bin/rtp2httpd（rtp2httpd 子选项未打包）" >&2; exit 1; }
+          [ -f "$ROOT/etc/config/rtp2httpd" ] \
+            || { echo "ERROR: 镜像缺 /etc/config/rtp2httpd" >&2; exit 1; }
+          echo "  OK   IPTV offload present in image (v2 + m2u-joiner + msd + rtp2httpd)"
           grep -qF 'lan) ipad=${ipaddr:-"192.168.1.1"} ;;' "$ROOT/bin/config_generate" \
             || { echo "ERROR: 镜像默认 LAN IP 不是 192.168.1.1（三机型统一）" >&2; exit 1; }
           grep -q "dispModel+' ('+portClass+' , '+mhzText+' , '+cpuUse+')'" "$ROOT/www/luci-static/resources/view/status/include/10_system.js" \
@@ -599,4 +617,6 @@ jobs:
             Source ${{ env.SOURCE_REF_INPUT }} @ ${{ env.SOURCE_HASH }}.
             保留的个性化项：Config.txt 软件基线、预置 wireless（型号+频段 SSID / 开放网络）、三把 apk 公钥、共享 140 iFEM 补丁；H10-CU 另含 init.d/pt1570-h10-cu-leds（2.5G PHY 灯覆盖）。
             吸收 crysister 的 PON OMCI nvmem 扩展：/sys/class/rtl9617c_pon/*/factory_{vendor_id,oam_model,equipment_id,hardware_version,software_version,omcc_version}。
+            IPTV offload: luci-app-rtl9617c-iptv-v2 (PE 0-CPU M2U + msd FCC/RTSP), rtp2httpd Web player, omcproxy L3 multicast — all enabled.
+            Argon theme: kenzok8 rolling HEAD (3.2.1+), no SHA pin; build asserts theme present in image.
             Back up factory + current firmware before flashing. Revert by reflashing known-good ITB.

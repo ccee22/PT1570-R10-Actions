@@ -7,8 +7,32 @@
 # H10-CU 上游 DTS 原本误写成 KEY_WPS_BUTTON/KEY_WLAN，构建时由
 # scripts/patch-h10-cu-button-keys.py 修正，因此不再需要 wps/wlan 软链。
 # 恢复分支会重绑 USB/WiFi 灯并停掉 WPS 灯监控。
+# 防抖逻辑融合自上游 66a06a3e(f5e7524d)：150cs + TS_FILE 双写时间戳。
 
 [ "$ACTION" = "released" ] || exit 0
+
+uptime_cs() {
+	local up sec cs
+	read up _ < /proc/uptime || { echo 0; return; }
+	sec="${up%.*}"
+	cs="${up#*.}"
+	cs="${cs#0}"
+	echo $(( sec * 100 + ${cs:-0} ))
+}
+
+TS_FILE="/var/run/rtl9617c_lights_toggle.ts"
+now_cs="$(uptime_cs)"
+if [ -f "$TS_FILE" ]; then
+	last_cs="$(cat "$TS_FILE" 2>/dev/null)"
+	case "$last_cs" in
+	''|*[!0-9]*) last_cs=0 ;;
+	esac
+	if [ "$now_cs" -ge "$last_cs" ] && [ $(( now_cs - last_cs )) -lt 150 ]; then
+		logger -t button "LED button bounce ignored"
+		exit 0
+	fi
+fi
+printf '%s\n' "$now_cs" > "$TS_FILE"
 
 STATE_FILE="/var/run/rtl9617c_leds_off"
 PID_FILE="/var/run/wps-led.pid"
@@ -42,5 +66,7 @@ else
 	done
 	logger -t button "LED stealth mode enabled (panel LEDs off)"
 fi
+
+printf '%s\n' "$(uptime_cs)" > "$TS_FILE"
 
 exit 0

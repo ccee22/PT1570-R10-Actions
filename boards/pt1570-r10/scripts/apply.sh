@@ -184,6 +184,9 @@ cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
 grep -q 'pt1570-wifi-leds apply' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: lights_toggle recovery injection failed" >&2; exit 1; }
+grep -q 'uptime_cs' "$SRC/files/etc/rc.button/lights_toggle" \
+  && grep -q 'rtl9617c_lights_toggle.ts' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: lights_toggle upstream debounce missing" >&2; exit 1; }
 ! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: LED button handler must not invoke WPS" >&2; exit 1; }
 echo "  injected shared rc.button/lights_toggle (LED only; upstream rfkill untouched)"
