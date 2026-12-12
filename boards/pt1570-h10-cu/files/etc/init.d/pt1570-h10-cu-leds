@@ -25,7 +25,7 @@ EXTRA_HELP="	apply	Bind the 2.5G PHY LED to lan1 (waits for PHY probe)"
 
 start_service() {
 	procd_open_instance
-	procd_set_param command "$0" apply
+	procd_set_param command "$initscript" apply
 	procd_set_param oneshot
 	procd_set_param stdout 1
 	procd_set_param stderr 1
