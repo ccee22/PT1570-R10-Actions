@@ -101,7 +101,7 @@ for pair in \
 done
 # 2d) WFO：pe-atu-shadow 隔离 PE ATU 窗口；NI 缓冲池布局走 DT 属性 gate。
 grep -q 'pe-atu-shadow@fc00000' "$DT_ALL" && grep -q '0x1fc00000' "$DT_ALL" \
-  && grep -q 'no-map;' "$DTS" \
+  && awk '/pe-atu-shadow@fc00000/{f=1} f && /no-map;/{ok=1; exit} f && /^\};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 pe-atu-shadow no-map（WFO ATU 窗口会踩 Linux 内存）" >&2; exit 1; }
 grep -q 'realtek,wifi-wfo-radios = <2>;' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS &ni 缺 realtek,wifi-wfo-radios = <2>（NI/WFO 布局不一致 → 有线负载死机）" >&2; exit 1; }
