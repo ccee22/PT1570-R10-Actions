@@ -8,6 +8,45 @@ function number(path) {
 	return value == null || !match(trim(value), /^-?[0-9]+$/) ? null : +trim(value);
 }
 
+// Two /proc/stat snapshots 200 ms apart -> real CPU busy percentage.
+function cpu_snapshot() {
+	let stat = readfile('/proc/stat');
+	if (stat == null)
+		return null;
+	for (let line in split(trim(stat), /\n/)) {
+		let f = split(trim(line), /\s+/);
+		if (f[0] != 'cpu')
+			continue;
+		let v = [];
+		for (let i = 1; i <= 8; i++)
+			v[i] = +f[i] || 0;
+		return v;
+	}
+	return null;
+}
+
+function cpu_usage() {
+	let a = cpu_snapshot();
+	if (a == null)
+		return null;
+	sleep(200);
+	let b = cpu_snapshot();
+	if (b == null)
+		return null;
+	let ta = 0, tb = 0, ia = 0, ib = 0;
+	for (let i = 0; i < 8; i++) {
+		ta += a[i];
+		tb += b[i];
+	}
+	ia = a[4] + a[5];
+	ib = b[4] + b[5];
+	let dt = tb - ta;
+	if (dt <= 0)
+		return null;
+	let pct = 100.0 - (ib - ia) * 100.0 / dt;
+	return pct < 0 ? 0 : (pct > 100 ? 100 : pct);
+}
+
 return {
 	'luci.rtl9617c-system': {
 		status: {
@@ -35,6 +74,7 @@ return {
 					temperature_mC: temperature,
 					load1: load1,
 					cpu: {
+						usage: cpu_usage(),
 					available_khz: available == null || !match(trim(available), /^[0-9]+(\s+[0-9]+)*$/) ? [] :
 						map(split(trim(available), /\s+/), (value) => +value),
 					available_governors: availableGov == null || !match(trim(availableGov), /^[a-z_]+(\s+[a-z_]+)*$/) ? [] :
