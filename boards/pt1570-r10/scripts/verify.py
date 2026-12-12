@@ -202,6 +202,8 @@ check(_btn.is_file(), "rc.button/lights_toggle 已注入 rootfs")
 _btn_txt = read(_btn)
 check("pt1570-wifi-leds apply" in _btn_txt and "/etc/rc.wps" not in _btn_txt,
       "灯键只切灯、恢复分支重绑 WiFi 灯，不调用 WPS")
+check("restore_phy_leds" in _btn_txt,
+      "灯键含 restore_phy_leds")
 check("uptime_cs" in _btn_txt and "rtl9617c_lights_toggle.ts" in _btn_txt
       and "bounce ignored" in _btn_txt,
       "灯键融合上游 150cs 防抖（双写时间戳）")
