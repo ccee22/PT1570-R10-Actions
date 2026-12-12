@@ -24,6 +24,8 @@ PLAT="$SRC/target/linux/rtl9617c/base-files/lib/upgrade/platform.sh"
 BOARD_D="$SRC/target/linux/rtl9617c/base-files/etc/board.d"
 RTL_PATCHES="$SRC/package/kernel/mac80211/patches/rtl"
 DTS="$DTS_DIR/rtl9617c-pt1570-h10-cu.dts"
+# 上游 7b7d607f (d8b97af) 把 H10 硬件定义拆到共享 dtsi，cu.dts 仅剩板级差异。
+DTSI="$DTS_DIR/rtl9617c-pt1570-h10.dtsi"
 COMPAT='youhua,pt1570-h10-cu-2p5g'
 PROFILE='youhua_pt1570_h10_cu_2p5g'
 
@@ -33,6 +35,8 @@ echo "assets=$ASSETS src=$SRC"
 # --- 0) 基线标记 ---
 [ -f "$DTS_DIR/rtk-taurus.dtsi" ] \
   || { echo "ERROR: rtk-taurus.dtsi missing (not refactor baseline)" >&2; exit 1; }
+[ -f "$DTSI" ] \
+  || { echo "ERROR: $DTSI missing (source predates 7b7d607f DTS split)" >&2; exit 1; }
 # 2026-12-03 upstream refactor renamed the rtw89 patches:
 #   100->104 ap-firmware-variant, 101->105 factory-calibration,
 #   102->111 8852c-ap-firmware-support, 103->121 add-8192xbe.
@@ -51,6 +55,9 @@ fi
 
 # --- 1) 上游官方板级资产必须齐备（本仓库不再注入任何一项） ---
 [ -f "$DTS" ] || { echo "ERROR: 上游官方 DTS 缺失 $DTS（source 早于 H10-CU 官方支持）" >&2; exit 1; }
+# 多数硬件属性在拆分后的 dtsi；拼成单一视图供下面断言检查。
+DT_ALL="$SRC/.pt1570-h10-cu-merged"
+cat "$DTS" "$DTSI" > "$DT_ALL"
 grep -q "compatible = \"$COMPAT\"" "$DTS" \
   || { echo "ERROR: 官方 DTS 根 compatible 首项不是 $COMPAT" >&2; exit 1; }
 grep -q "define Device/$PROFILE" "$IMG_DIR/Makefile" \
@@ -67,23 +74,23 @@ echo "  OK   上游官方 DTS / profile / platform.sh / board.d 覆盖 $COMPAT"
 
 # --- 2) 官方 DTS 关键属性硬断言（等价于旧 exp DTS 的全部守卫） ---
 # 2a) PCIe PERST#：缺了网卡永远停在 reset（POLL_COMPLIANCE，iw dev 空）。
-grep -q 'reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>' "$DTS" \
+grep -q 'reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 &pcie0 reset-gpios（5G PERST#）" >&2; exit 1; }
-grep -q 'reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>' "$DTS" \
+grep -q 'reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 &pcie1 reset-gpios（2.4G PERST#）" >&2; exit 1; }
-grep -q 'irq-affinity = <1>' "$DTS" && grep -q 'irq-affinity = <2>' "$DTS" \
+grep -q 'irq-affinity = <1>' "$DT_ALL" && grep -q 'irq-affinity = <2>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 PCIe IRQ affinity" >&2; exit 1; }
 # 2b) WiFi 前端：2.4G 无外置 FEM → iFEM rfe 50；5G 保持 RFE54。
-awk '/&pcie0_port/{f=1} f && /realtek,rfe-type = <54>/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DTS" \
+awk '/&pcie0_port/{f=1} f && /realtek,rfe-type = <54>/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 5G 节点必须 rfe-type = <54>" >&2; exit 1; }
-awk '/&pcie1_port/{f=1} f && /realtek,rfe-type = <50>/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DTS" \
+awk '/&pcie1_port/{f=1} f && /realtek,rfe-type = <50>/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 2.4G 节点必须 rfe-type = <50>（H10-CU iFEM，无外置 FEM）" >&2; exit 1; }
 # 2c) XTAL 冷启动保留（上游把 113/123 折进 111/121，改 DTB 属性）。
-awk '/&pcie0_port/{f=1} f && /realtek,preserve-xtal-si-ctrl/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DTS" \
+awk '/&pcie0_port/{f=1} f && /realtek,preserve-xtal-si-ctrl/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 5G 节点缺 realtek,preserve-xtal-si-ctrl（冷启动晶振被清）" >&2; exit 1; }
-awk '/&pcie1_port/{f=1} f && /realtek,preserve-xtal-trim/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DTS" \
+awk '/&pcie1_port/{f=1} f && /realtek,preserve-xtal-trim/{ok=1; exit} f && /^};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 2.4G 节点缺 realtek,preserve-xtal-trim" >&2; exit 1; }
-grep -q 'realtek,ap-firmware' "$DTS" || { echo "ERROR: 官方 DTS 缺 realtek,ap-firmware" >&2; exit 1; }
+grep -q 'realtek,ap-firmware' "$DT_ALL" || { echo "ERROR: 官方 DTS 缺 realtek,ap-firmware" >&2; exit 1; }
 for pair in \
   "111-wifi-rtw89-8852c-ap-firmware-support.patch:realtek,preserve-xtal-si-ctrl" \
   "121-wifi-rtw89-add-8192xbe.patch:realtek,preserve-xtal-trim"; do
@@ -93,26 +100,26 @@ for pair in \
     || { echo "ERROR: 上游 $pf 丢了 DTB XTAL gate '$prop'" >&2; exit 1; }
 done
 # 2d) WFO：pe-atu-shadow 隔离 PE ATU 窗口；NI 缓冲池布局走 DT 属性 gate。
-grep -q 'pe-atu-shadow@fc00000' "$DTS" && grep -q '0x1fc00000' "$DTS" \
-  && grep -q 'no-map;' "$DTS" \
+grep -q 'pe-atu-shadow@fc00000' "$DT_ALL" && grep -q '0x1fc00000' "$DT_ALL" \
+  && awk '/pe-atu-shadow@fc00000/{f=1} f && /no-map;/{ok=1; exit} f && /^\};/{exit} END{exit ok?0:1}' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 pe-atu-shadow no-map（WFO ATU 窗口会踩 Linux 内存）" >&2; exit 1; }
-grep -q 'realtek,wifi-wfo-radios = <2>;' "$DTS" \
+grep -q 'realtek,wifi-wfo-radios = <2>;' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS &ni 缺 realtek,wifi-wfo-radios = <2>（NI/WFO 布局不一致 → 有线负载死机）" >&2; exit 1; }
 NI_QM="$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl9617c/ni/ni_qm.c"
 [ -f "$NI_QM" ] || { echo "ERROR: ni_qm.c not found at $NI_QM" >&2; exit 1; }
 grep -q 'realtek,wifi-wfo-radios' "$NI_QM" \
   || { echo "ERROR: 上游 ni_qm.c 未使用 DT gate（baseline 早于 342e346caa）" >&2; exit 1; }
 # 2e) 2.5G 口：外置 RTL8221B，HisGMII + serdes-option-mode=1，netdev 名 lan1。
-grep -q 'realtek,hisgmii' "$DTS" && grep -q 'realtek,serdes-option-mode = <1>' "$DTS" \
+grep -q 'realtek,hisgmii' "$DT_ALL" && grep -q 'realtek,serdes-option-mode = <1>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 2.5G PHY HisGMII/serdes-option-mode" >&2; exit 1; }
-grep -q 'phy-mode = "2500base-x"' "$DTS" \
+grep -q 'phy-mode = "2500base-x"' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 port@6 2500base-x（2.5G 口）" >&2; exit 1; }
 # 2f) 面板灯：上游 PR#25（3208b1c）已把 LED_EPHY0 扶正为 2.5G 面板灯
 #     （gpio_bank0 4 ACTIVE_LOW，01_leds 绑 lan1）；RJ45 口内灯仍由 RTL8221B
 #     PHY LED engine 驱动（init.d/pt1570-h10-cu-leds）。两者是不同物理灯，
 #     面板灯 = GPIO EPHY0，jack lamp = PHY engine，不冲突。
-grep -q 'label = "LED_EPHY0"' "$DTS" \
-  && grep -q 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' "$DTS" \
+grep -q 'label = "LED_EPHY0"' "$DT_ALL" \
+  && grep -q 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 2.5G 面板灯 LED_EPHY0（bank0 4 ACTIVE_LOW）" >&2; exit 1; }
 # 2g) 温度：0xfffcd120 = -208.6C 会开机即 critical trip 关机，绝不能出现。
 ! grep -q 'deviation = <0xfffcd120>' "$DTS" \
@@ -120,9 +127,9 @@ grep -q 'label = "LED_EPHY0"' "$DTS" \
 grep -q 'deviation = <' "$DTS" || { echo "ERROR: 官方 DTS 未设置 thermal deviation" >&2; exit 1; }
 echo "  INFO thermal deviation = $(grep -o 'deviation = <[^>]*>' "$DTS" | head -1)（官方值；exp 变体曾用 0xffffd120，刷机后请实测温度读数）"
 # 2h) factory 校准单元（官方用 wifi_cal_5g / wifi_cal_2g）。
-grep -q 'wifi-calibration@2000' "$DTS" && grep -q 'wifi-calibration@3000' "$DTS" \
+grep -q 'wifi-calibration@2000' "$DT_ALL" && grep -q 'wifi-calibration@3000' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 wifi-calibration@2000/@3000" >&2; exit 1; }
-[ "$(grep -c 'nvmem-cells = <&wifi_cal_' "$DTS")" -ge 2 ] \
+[ "$(grep -c 'nvmem-cells = <&wifi_cal_' "$DT_ALL")" -ge 2 ] \
   || { echo "ERROR: 官方 DTS WiFi 节点未绑定校准 nvmem cell" >&2; exit 1; }
 echo "  OK   官方 DTS 关键属性齐备（PERST#/rfe/XTAL/WFO/2.5G/灯/thermal/校准）"
 
@@ -133,14 +140,14 @@ echo "  OK   官方 DTS 关键属性齐备（PERST#/rfe/XTAL/WFO/2.5G/灯/therma
 # 只改 DTS 不够 —— 驱动侧必须同步加 sysfs 属性，否则 cell 定义了也没人读。
 PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
 [ -f "$PON_PATCH" ] || { echo "ERROR: patch-pon-omci-nvmem.py missing: $PON_PATCH" >&2; exit 1; }
-python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
+python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
   || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
 # --- 2c) 恢复 2.4G / 5G WiFi 面板灯（DT 驱动的 rtw89 AP LED） ---
 # 同 R10：新版 130 补丁要求 wifi 节点带 leds 子节点，官方 DTS 缺失 → 灯不亮。
 WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
 [ -f "$WLAN_PATCH" ] || { echo "ERROR: patch-wifi-led-gpios.py missing: $WLAN_PATCH" >&2; exit 1; }
-python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
+python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
   || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
 mkdir -p "$SRC/files/etc/init.d"
 COMMON_WIFI_LED="$REPO_ROOT/scripts/files-common/etc/init.d/pt1570-wifi-leds"
@@ -149,21 +156,14 @@ cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
 echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
 
-# --- 2d) 物理按键：修正上游 H10-CU DTS 键码，与 R10 完全一致 ---
-# 两板按钮丝印都是「指示灯 / 无线」。R10 上游 DTS（用户提交）为
-# gpio3:7=KEY_LIGHTS_TOGGLE -> lights_toggle、gpio3:3=KEY_RFKILL -> rfkill；
-# 上游 H10-CU DTS 误写成 KEY_WPS_BUTTON / KEY_WLAN，事件名变成 wps/wlan。
-# 构建时只修键码，不改 GPIO/电平，之后两板使用完全相同的处理器：
-# 指示灯键 -> 共用的 lights_toggle；无线键 -> 上游 rfkill（uci + wifi reload）。
-KEY_PATCH="$REPO_ROOT/scripts/patch-h10-cu-button-keys.py"
-[ -f "$KEY_PATCH" ] || { echo "ERROR: patch-h10-cu-button-keys.py missing" >&2; exit 1; }
-python3 "$KEY_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts" \
-  || { echo "ERROR: H10-CU button key patch failed" >&2; exit 1; }
+# --- 2d) 物理按键：上游 7b7d607f 已修正键码，删除补丁改纯断言 ---
+# cu.dts 的 &pt1570_keys 已是 KEY_LIGHTS_TOGGLE(gpio3:7,100ms) + KEY_RFKILL(gpio3:3,100ms)。
 grep -q 'linux,code = <KEY_LIGHTS_TOGGLE>;' "$DTS" \
   && grep -q 'linux,code = <KEY_RFKILL>;' "$DTS" \
-  || { echo "ERROR: H10-CU DTS key codes not aligned with R10" >&2; exit 1; }
+  || { echo "ERROR: 上游 cu.dts 键码未与 R10 对齐" >&2; exit 1; }
 ! grep -q 'KEY_WPS_BUTTON\|KEY_WLAN' "$DTS" \
-  || { echo "ERROR: H10-CU DTS still declares wrong WPS/WLAN keys" >&2; exit 1; }
+  || { echo "ERROR: 上游 cu.dts 仍有 WPS/WLAN 错误键码" >&2; exit 1; }
+echo "  OK   H10-CU 键码上游已修正 (lights_toggle / rfkill, same as R10)"
 RFKILL="$SRC/target/linux/rtl9617c/base-files/etc/rc.button/rfkill"
 [ -f "$RFKILL" ] || { echo "ERROR: 上游 rfkill 处理器缺失：$RFKILL" >&2; exit 1; }
 grep -q 'wifi_rfkill_set' "$RFKILL" && grep -q 'wifi reload' "$RFKILL" \
@@ -171,17 +171,18 @@ grep -q 'wifi_rfkill_set' "$RFKILL" && grep -q 'wifi reload' "$RFKILL" \
 COMMON_BTN="$REPO_ROOT/scripts/files-common/etc/rc.button"
 mkdir -p "$SRC/files/etc/rc.button"
 [ -f "$COMMON_BTN/lights_toggle" ] \
-  || { echo "ERROR: shared LED button asset missing under $COMMON_BTN" >&2; exit 1; }
+  || { echo "ERROR: shared LED button asset missing" >&2; exit 1; }
 cp -f "$COMMON_BTN/lights_toggle" "$SRC/files/etc/rc.button/lights_toggle"
 chmod 0755 "$SRC/files/etc/rc.button/lights_toggle"
 grep -q 'uptime_cs' "$SRC/files/etc/rc.button/lights_toggle" \
   && grep -q 'rtl9617c_lights_toggle.ts' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: lights_toggle upstream debounce missing" >&2; exit 1; }
-# 键码修正后事件名已是 lights_toggle / rfkill，不再需要 wps/wlan 兼容软链。
+grep -q 'restore_phy_leds' "$SRC/files/etc/rc.button/lights_toggle" \
+  || { echo "ERROR: lights_toggle 缺 restore_phy_leds" >&2; exit 1; }
 rm -f "$SRC/files/etc/rc.button/wps" "$SRC/files/etc/rc.button/wlan"
 ! grep -q '/etc/rc.wps' "$SRC/files/etc/rc.button/lights_toggle" \
   || { echo "ERROR: LED button handler must not invoke WPS" >&2; exit 1; }
-echo "  injected shared rc.button/lights_toggle + DTS key fix (lights_toggle / rfkill, same as R10)"
+echo "  injected shared rc.button/lights_toggle (with restore_phy_leds) + upstream key fix"
 
 # --- 3) profile 包卫生 ---
 # tc / mtr / conntrack-tools：当前 OpenWrt packages feed 不提供；wpad-mbedtls：
@@ -338,4 +339,5 @@ echo "  injected /etc/init.d/pt1570-h10-cu-leds (2.5G PHY LED, procd oneshot + s
   || { echo "ERROR: exp board 仍在 platform.sh 白名单" >&2; exit 1; }
 ! grep -q 'youhua,pt1570-h10-cu-rtw89-exp' "$BOARD_D/01_leds" \
   || { echo "ERROR: exp board 仍在 board.d/01_leds" >&2; exit 1; }
+rm -f "$DT_ALL"
 echo "  all injections verified (upstream official board + 4 项个性化资产)"

@@ -34,6 +34,35 @@ if [ -f "$TS_FILE" ]; then
 fi
 printf '%s\n' "$now_cs" > "$TS_FILE"
 
+
+# 上游 8d93ff9：静默模式把 PHY LED 设为 trigger=none + brightness=0，会让 RTL8221B
+# 从硬件 link/activity 模式切到强制熄灭；恢复时须重绑 netdev 并打开 link/rx/tx，
+# 否则 2.5G 灯退出静默后不亮（PHY LED 无 UCI 段，led restart 救不回）。
+restore_phy_leds() {
+	local led dev phy_path net
+	for led in /sys/class/leds/*.mdio:*; do
+		[ -d "$led" ] || continue
+		[ -w "$led/trigger" ] || continue
+		grep -qw netdev "$led/trigger" 2>/dev/null || continue
+		printf 'netdev\n' > "$led/trigger" 2>/dev/null || continue
+		dev="$(cat "$led/device_name" 2>/dev/null || true)"
+		if [ -z "$dev" ] && [ -L "$led/device" ]; then
+			phy_path="$(readlink -f "$led/device" 2>/dev/null || true)"
+			for net in /sys/class/net/*; do
+				[ -L "$net/phydev" ] || continue
+				if [ "$(readlink -f "$net/phydev" 2>/dev/null || true)" = "$phy_path" ]; then
+					dev="$(basename "$net")"
+					printf '%s\n' "$dev" > "$led/device_name" 2>/dev/null || true
+					break
+				fi
+			done
+		fi
+		[ -w "$led/link" ] && printf '1\n' > "$led/link" 2>/dev/null || true
+		[ -w "$led/rx" ] && printf '1\n' > "$led/rx" 2>/dev/null || true
+		[ -w "$led/tx" ] && printf '1\n' > "$led/tx" 2>/dev/null || true
+	done
+}
+
 STATE_FILE="/var/run/rtl9617c_leds_off"
 PID_FILE="/var/run/wps-led.pid"
 
@@ -46,6 +75,7 @@ stop_wps_led_monitor() {
 if [ -f "$STATE_FILE" ]; then
 	rm -f "$STATE_FILE"
 	stop_wps_led_monitor
+	restore_phy_leds
 	[ -x /etc/init.d/led ] && /etc/init.d/led restart >/dev/null 2>&1 || true
 	[ -x /etc/init.d/pon-leds ] && /etc/init.d/pon-leds start >/dev/null 2>&1 || true
 	for led in /sys/class/leds/LED_USB*; do

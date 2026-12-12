@@ -41,7 +41,10 @@ PROFILE = "youhua_pt1570_h10_cu_2p5g"
 cfg = read(SRC / "target/linux/rtl9617c/config-6.18")
 dotconfig = read(SRC / ".config")
 dtsi = read(SRC / "target/linux/rtl9617c/dts/rtk-taurus.dtsi")
-dts = read(SRC / DTS_REL)
+dts = read(SRC / DTS_REL)   # 板级壳: compatible / keys / thermal / usb1
+H10_DTSI_REL = "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi"
+h10dtsi = read(SRC / H10_DTSI_REL)
+hw = dts + "\n" + h10dtsi   # 上游 7b7d607f 拆分后多数属性在 dtsi
 mk = read(SRC / "target/linux/rtl9617c/image/Makefile")
 plat = read(SRC / "target/linux/rtl9617c/base-files/lib/upgrade/platform.sh")
 board_net = read(SRC / "target/linux/rtl9617c/base-files/etc/board.d/02_network")
@@ -56,7 +59,8 @@ print("=== verify.py (PT1570-H10-CU / upstream official board) ===")
 
 # 1) 上游官方板级资产齐备（本仓库不再注入 DTS / profile / 白名单 / board.d）。
 check(dts != "", "上游官方 DTS 存在: " + DTS_REL)
-check('compatible = "%s"' % COMPAT in dts, "官方 DTS 根 compatible 首项 = " + COMPAT)
+check(h10dtsi != "", "上游共享 dtsi 存在: " + H10_DTSI_REL)
+check('compatible = "%s"' % COMPAT in hw, "官方 DTS 根 compatible 首项 = " + COMPAT)
 check("define Device/%s" % PROFILE in mk, "上游 image/Makefile 含 profile " + PROFILE)
 check("DEVICE_DTS := rtl9617c-pt1570-h10-cu" in mk, "profile 指向官方 DTS")
 check(plat.count(COMPAT) >= 2, "platform.sh 两个 case 都放行 " + COMPAT)
@@ -92,15 +96,15 @@ def node_block(text, head):
     return text[i:j] if j > 0 else text[i:]
 
 
-pcie0 = node_block(dts, "&pcie0_port")
-pcie1 = node_block(dts, "&pcie1_port")
+pcie0 = node_block(hw, "&pcie0_port")
+pcie1 = node_block(hw, "&pcie1_port")
 
 # 3) 关键硬件属性（等价于旧 exp DTS 的全部守卫）。
-check("reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>" in dts,
+check("reset-gpios = <&gpio_bank3 5 GPIO_ACTIVE_LOW>" in hw,
       "官方 DTS &pcie0 reset-gpios bank3 pin5 (5G PERST#)")
-check("reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>" in dts,
+check("reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>" in hw,
       "官方 DTS &pcie1 reset-gpios bank3 pin6 (2.4G PERST#)")
-check("irq-affinity = <1>" in dts and "irq-affinity = <2>" in dts,
+check("irq-affinity = <1>" in hw and "irq-affinity = <2>" in hw,
       "官方 DTS PCIe IRQ affinity pinned for both radios")
 check("pcie0_port:" in dtsi and "pcie1_port:" in dtsi,
       "DTSI exposes pcie0_port/pcie1_port")
@@ -123,24 +127,24 @@ for xtal_patch, gate in [
           "upstream %s carries DTB XTAL gate '%s'" % (xtal_patch, gate))
 
 # 4) WFO / PE：ATU 窗口隔离 + NI 缓冲池布局 DT gate。
-check("pe-atu-shadow@fc00000" in dts and "0x0fc00000" in dts
-      and "0x1fc00000" in dts and "no-map;" in dts,
+check("pe-atu-shadow@fc00000" in hw and "0x0fc00000" in hw
+      and "0x1fc00000" in hw and "no-map;" in hw,
       "官方 DTS reserved-memory 有 pe-atu-shadow no-map")
 check("realtek,wifi-wfo-radios" in ni_qm,
       "上游 ni_qm.c 用 DT realtek,wifi-wfo-radios 决定 WFO 池布局")
-check("realtek,wifi-wfo-radios = <2>;" in dts,
+check("realtek,wifi-wfo-radios = <2>;" in hw,
       "官方 DTS &ni 声明 realtek,wifi-wfo-radios = <2>")
 
 # 5) 2.5G 口：HisGMII + serdes-option-mode=1 + port@6 = lan1 / 2500base-x。
-check("realtek,hisgmii" in dts and "realtek,serdes-option-mode = <1>" in dts,
+check("realtek,hisgmii" in hw and "realtek,serdes-option-mode = <1>" in hw,
       "官方 DTS 2.5G PHY = HisGMII + serdes-option-mode 1")
-check('phy-mode = "2500base-x"' in dts and 'label = "lan1"' in dts,
+check('phy-mode = "2500base-x"' in hw and 'label = "lan1"' in hw,
       "官方 DTS port@6 = lan1 / 2500base-x")
 
 # 6) 面板灯：上游 PR#25（3208b1c）把 LED_EPHY0 作为 2.5G 面板灯
 #    （gpio_bank0 4 ACTIVE_LOW，01_leds 绑 lan1），jack lamp 仍由 PHY engine 驱动。
-check('label = "LED_EPHY0"' in dts
-      and 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' in dts,
+check('label = "LED_EPHY0"' in hw
+      and 'gpios = <&gpio_bank0 4 GPIO_ACTIVE_LOW>' in hw,
       "官方 DTS 含 2.5G 面板灯 LED_EPHY0（bank0 4 ACTIVE_LOW）")
 for pair in ['lan2" "LAN2" "LED_EPHY1', 'lan3" "LAN3" "LED_EPHY2',
              'lan4" "LAN4" "LED_EPHY3', 'wan" "WAN" "LED_PPP_G']:
@@ -153,27 +157,27 @@ for lbl, pin, pol in [("LED_PPP_G", 2, "GPIO_ACTIVE_LOW"),
                       ("LED_EPHY3", 0, "GPIO_ACTIVE_LOW"),
                       ("LED_WPS_G", 5, "GPIO_ACTIVE_HIGH"),
                       ("LED_USB0", 7, "GPIO_ACTIVE_HIGH")]:
-    i = dts.find('label = "%s"' % lbl)
-    blk = dts[i:i + 200] if i >= 0 else ""
+    i = hw.find('label = "%s"' % lbl)
+    blk = hw[i:i + 200] if i >= 0 else ""
     check("gpios = <&gpio_bank0 %d %s>" % (pin, pol) in blk,
           "官方 DTS 灯 %s = gpio_bank0 %d %s" % (lbl, pin, pol))
-check('default-state = "on"' in dts[dts.find('label = "LED_PWR_G"'):][:200],
+check('default-state = "on"' in hw[hw.find('label = "LED_PWR_G"'):][:200],
       "官方 DTS 电源灯 default-state = on")
 
 # 7) 温度：官方值与 exp 不同（exp=0xffffd120），但绝不能是致命的 0xfffcd120。
-check("deviation = <0xfffcd120>" not in dts, "官方 DTS 无致命 0xfffcd120")
+check("deviation = <0xfffcd120>" not in hw, "官方 DTS 无致命 0xfffcd120")
 check("deviation = <" in dts, "官方 DTS 设置了 thermal deviation")
-i = dts.find("deviation = <")
+i = hw.find("deviation = <")
 print("  INFO 官方 thermal deviation = %s（exp 变体为 0xffffd120，"
       "刷机后请对比 /sys/class/thermal/thermal_zone0/temp 读数）"
-      % dts[i:i + 30].split("\n")[0].strip())
+      % hw[i:i + 30].split("\n")[0].strip())
 
 
 # 7b) 2.4G / 5G WiFi 面板灯（DT 驱动 rtw89 AP LED，2026-12-08 修复）。
 #     老版硬编码 GPIO8 active-low；新版要求 wifi 节点带 leds 子节点。
 for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
-    i = dts.find('label = "%s"' % lbl)
-    blk = dts[max(0, i - 200):i + 400] if i >= 0 else ""
+    i = hw.find('label = "%s"' % lbl)
+    blk = hw[max(0, i - 200):i + 400] if i >= 0 else ""
     check(i >= 0, "官方 DTS 含 WiFi LED " + lbl)
     check("reg = <8>" in blk and "active-low" in blk,
           "%s 绑 GPIO8 active-low" % lbl)
@@ -184,10 +188,10 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
               "%s default-trigger = %s（若声明）" % (lbl, trig))
 # dts 里端口是引用写法 &pcie0_port { ... };（label 定义写法只在 dtsi）。
 # 同时校验两颗灯分别落在 5G / 2.4G 节点区间内。
-_p0 = dts.find("&pcie0_port {")
-_p1 = dts.find("&pcie1_port {")
-_w5 = dts.find('label = "LED_WLAN_5G"')
-_w2 = dts.find('label = "LED_WLAN_2G"')
+_p0 = hw.find("&pcie0_port {")
+_p1 = hw.find("&pcie1_port {")
+_w5 = hw.find('label = "LED_WLAN_5G"')
+_w2 = hw.find('label = "LED_WLAN_2G"')
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
       "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
 _common = ROOT / "scripts/files-common"
@@ -224,16 +228,18 @@ _lights_txt = read(_lights)
 check("LED" in _lights_txt and "pt1570-wifi-leds apply" in _lights_txt
       and "/etc/rc.wps" not in _lights_txt,
       "灯键处理器不调用 WPS，恢复分支重绑 WiFi 灯")
+check("restore_phy_leds" in _lights_txt,
+      "灯键含 restore_phy_leds")
 check("uptime_cs" in _lights_txt and "rtl9617c_lights_toggle.ts" in _lights_txt
       and "bounce ignored" in _lights_txt,
       "灯键融合上游 150cs 防抖（双写时间戳）")
 
 # 8) factory 校准单元。
-check("wifi-calibration@2000" in dts and "wifi-calibration@3000" in dts,
+check("wifi-calibration@2000" in hw and "wifi-calibration@3000" in hw,
       "官方 DTS 校准偏移 0x2000/0x3000")
-check(dts.count("nvmem-cells = <&wifi_cal_") >= 2,
+check(hw.count("nvmem-cells = <&wifi_cal_") >= 2,
       "官方 DTS WiFi 节点绑定校准 nvmem cell")
-check('volname = "factory"' in dts, "官方 DTS factory UBI volume")
+check('volname = "factory"' in hw, "官方 DTS factory UBI volume")
 
 # 9) profile 包卫生 + 官方包完整性。
 for pkg in ("tc", "mtr", "conntrack-tools", "wpad-mbedtls"):
@@ -275,7 +281,7 @@ pon_h = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
                    "realtek/rtl9617c/pon/pon.h")
 pon_main = read(SRC / "target/linux/rtl9617c/files-6.18/drivers/net/ethernet/"
                      "realtek/rtl9617c/pon/pon_main.c")
-dts_txt = read(SRC / "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts")
+dts_txt = read(SRC / "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10-cu.dts") + "\n" + h10dtsi
 for field in ("factory_vendor_id", "factory_oam_model", "factory_equipment_id",
               "factory_hardware_version", "factory_software_version",
               "factory_omcc_version"):
