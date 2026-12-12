@@ -106,7 +106,7 @@ check("reset-gpios = <&gpio_bank3 6 GPIO_ACTIVE_LOW>" in hw,
       "官方 DTS &pcie1 reset-gpios bank3 pin6 (2.4G PERST#)")
 check("irq-affinity = <1>" in hw and "irq-affinity = <2>" in hw,
       "官方 DTS PCIe IRQ affinity pinned for both radios")
-check("pcie0_port:" in h10dtsi and "pcie1_port:" in h10dtsi,
+check("pcie0_port:" in dtsi and "pcie1_port:" in dtsi,
       "DTSI exposes pcie0_port/pcie1_port")
 check("pci10ec,c852" in pcie0 and "realtek,ap-firmware" in pcie0,
       "5G 节点 = pci10ec,c852 + AP firmware")
