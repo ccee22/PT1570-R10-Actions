@@ -498,6 +498,14 @@ jobs:
           grep -q "network.lan.ipaddr='192.168.1.1/24'" "$ROOT/etc/uci-defaults/98-pt15xx-lan-dhcp" \
             || { echo "ERROR: 镜像首启脚本未把 LAN 迁移到 192.168.1.1/24" >&2; exit 1; }
           echo "  OK   统一基线：双镜像源 + 上海时区 + 双 NTP + LAN 192.168.1.1 + 首页温度/CPU + DHCPv4"
+          # ---- STP 竞态修复断言 ----
+          grep -q '^START=15$' "$ROOT/etc/init.d/ustpd" \
+            || { echo "ERROR: 镜像内 ustpd 未提前到 START=15（STP 启动竞态未修）" >&2; exit 1; }
+          grep -q 'PROG=/sbin/ustpd' "$ROOT/etc/init.d/ustpd" \
+            || { echo "ERROR: 镜像内 ustpd 覆盖脚本 PROG 缺失" >&2; exit 1; }
+          echo "  OK   STP 竞态修复：ustpd START=15 已进镜像"
+
+
           # ---- 面板灯：官方 board.d/01_leds + DTS 覆盖（2026-12-07 起不再注入自维护脚本）----
           # R10：官方 01_leds 反向绑定 lan1->LED_EPHY3 … lan4->LED_EPHY0，电源灯由 DTS
           #      default-state = "on" 兜底；旧的 99-pt1570-r10-leds 已删除。
