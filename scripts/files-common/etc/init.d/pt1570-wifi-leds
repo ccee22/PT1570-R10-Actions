@@ -15,7 +15,7 @@ EXTRA_HELP="	apply	Bind WiFi LEDs to AP netdev triggers (waits for rtw89 probe)"
 
 start_service() {
 	procd_open_instance
-	procd_set_param command "$0" apply
+	procd_set_param command "$initscript" apply
 	procd_set_param oneshot
 	procd_set_param stdout 1
 	procd_set_param stderr 1
