@@ -25,7 +25,12 @@ start_service() {
 ap_netdev_for_band() {
 	local band="$1" dev freq
 	for dev in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
-		freq=$(iw dev "$dev" info 2>/dev/null | awk '/^[[:space:]]*freq:/{print $2; exit}')
+		# iw dev <if> info prints "channel 36 (5180 MHz)" on this kernel,
+		# not a "freq:" line -- parse both forms.
+		freq=$(iw dev "$dev" info 2>/dev/null | awk '
+			/^[[:space:]]*freq:/{print $2; exit}
+			/^[[:space:]]*channel /{for(i=1;i<=NF;i++) if($i~/^\([0-9]+$/){gsub(/[()]/,"",$i);print $i;exit}}')
+		[ -z "$freq" ] && freq=$(iwinfo "$dev" freq 2>/dev/null | awk '{print $1; exit}')
 		[ -n "$freq" ] || continue
 		case "$band" in
 			5g) [ "$freq" -ge 5000 ] 2>/dev/null && { printf '%s' "$dev"; return 0; } ;;
