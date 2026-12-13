@@ -111,11 +111,11 @@ grep -q 'realtek,wifi-wfo-radios' "$NI_QM" \
   || { echo "ERROR: 上游 ni_qm.c 未使用 DT gate（baseline 早于 342e346caa）" >&2; exit 1; }
 
 # 2d-amsdu) 逐客户端 A-MSDU 门控 WFO 上行捷径（2026-12-13）。
-# WFO PE0 上行聚合捷径对不支持 A-MSDU 的客户端（caps->max_amsdu_len==0，
+# WFO PE0 上行聚合捷径对不支持 A-MSDU 的客户端（max_amsdu_subframes<=1（peer amsdu=00000000），
 # 如 Intel 网卡）在大流量下 no_ba/ooo 暴涨、数据流卡死（WiFi 关联仍在）。
 # 按客户端能力门控上行捷径，WFO 模块/下行/其它客户端/2.4G 全部不变。
 python3 "$ASSETS/scripts/patch_wfo_amsdu_gate.py" "$SRC"
-grep -rql 'PT1570_H10_CU_AMSDU_UPLINK_GATE' \
+grep -rql 'PT1570_H10_CU_AMSDU_UPLINK_GATE_V2' \
   "$SRC/feeds/rtl9617c/rtl9617c-wfo" 2>/dev/null \
   || { echo "ERROR: WFO A-MSDU 上行门控补丁未落地" >&2; exit 1; }
 echo "  verified WFO A-MSDU 上行门控已应用到 feed wfo.c"
