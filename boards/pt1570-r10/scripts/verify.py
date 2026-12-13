@@ -134,6 +134,16 @@ check("realtek,wifi-wfo-radios" in ni_qm,
 check("realtek,wifi-wfo-radios = <2>;" in dts,
       "官方 DTS &ni 声明 realtek,wifi-wfo-radios = <2>")
 
+# 2026-12-13: WFO 上行捷径逐客户端 A-MSDU 门控。caps->max_amsdu_len==0 的
+# 客户端（Intel 网卡）大流量会让 PE0 上行聚合管线 no_ba/ooo 暴涨卡死；
+# wfo.c 必须按该能力门控上行激活，并保持 0x11a00 标志为 0 使 re-arm 不拉回。
+wfo_c = read(SRC / "feeds/rtl9617c/rtl9617c-wfo/kmod/wfo.c")
+check("PT1570_H10_CU_AMSDU_UPLINK_GATE" in wfo_c,
+      "feed wfo.c 带 A-MSDU 上行门控标记")
+check("if (caps->max_amsdu_len) {" in wfo_c
+      and "wfo_uplink_activate_peer_locked(pe, macid);" in wfo_c,
+      "feed wfo.c 按客户端 max_amsdu_len 门控上行捷径")
+
 # 6) 网口顺序（网友实机验证）：port@0=lan4 … port@3=lan1 + base_mac 反向绑定。
 for i in range(4):
     check(("port@%d {" % i) in dts, "官方 DTS port@%d present" % i)
