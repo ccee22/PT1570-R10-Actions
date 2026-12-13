@@ -1,0 +1,15 @@
+#!/bin/sh
+# Re-bind WiFi panel LEDs whenever an AP netdev is (re)configured.
+# The kernel clears ledtrig-netdev device_name when the netdev is
+# down/up during hostapd restart; procd only runs the binding once at boot.
+[ -x /etc/init.d/pt1570-wifi-leds ] || exit 0
+case "$DEVICE" in
+	phy0-ap0|phy1-ap0|wlan0|wlan1) ;;
+	*) exit 0 ;;
+esac
+case "$ACTION" in
+	add|register|ifup|up|ifdown|down) ;;
+	*) exit 0 ;;
+esac
+/etc/init.d/pt1570-wifi-leds apply >/dev/null 2>&1
+exit 0
