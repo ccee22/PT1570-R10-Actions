@@ -205,6 +205,11 @@ _w5 = hw.find('label = "LED_WLAN_5G"')
 _w2 = hw.find('label = "LED_WLAN_2G"')
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
       "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
+# 上游 ea14dde6 后 LED 节点在板级 cu.dts；共享 dtsi 不得再含（防双重 label）
+check('label = "LED_WLAN_5G"' in dts and 'label = "LED_WLAN_2G"' in dts,
+      "WiFi LED 节点来自板级 cu.dts（上游官方）")
+check('label = "LED_WLAN_5G"' not in h10dtsi and 'label = "LED_WLAN_2G"' not in h10dtsi,
+      "共享 dtsi 无重复 WiFi LED 节点")
 _common = ROOT / "scripts/files-common"
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
 check((_common / "etc/init.d/pt1570-wifi-leds").is_file(),
