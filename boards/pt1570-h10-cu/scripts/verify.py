@@ -202,8 +202,11 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
 # 校验 5G 灯在 5G 节点区间、2.4G 灯在 2.4G 节点区间。
 _w5 = hw.find('label = "LED_WLAN_5G"')
 _w2 = hw.find('label = "LED_WLAN_2G"')
-_p0 = max(hw.find("&wifi5g {"), hw.find("&pcie0_port {"))
-_p1 = max(hw.find("&wifi2g {"), hw.find("&pcie1_port {"))
+_p0 = hw.find("&wifi5g {")
+_p1 = hw.find("&wifi2g {")
+if _p0 < 0 or _p1 < 0:   # 旧结构回退：LED 挂在 dtsi 的 pcie port 下
+    _p0 = hw.find("&pcie0_port {")
+    _p1 = hw.find("&pcie1_port {")
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
       "WiFi LED 位于 5G/2.4G 两个 wifi 节点（&wifiX 或 &pcieX_port）")
 # 上游 ea14dde6 后 LED 节点在板级 cu.dts；共享 dtsi 不得再含（防双重 label）
