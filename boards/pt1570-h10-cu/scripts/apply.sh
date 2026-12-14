@@ -153,18 +153,23 @@ PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
 python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
   || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
-# --- 2c) 恢复 2.4G / 5G WiFi 面板灯（DT 驱动的 rtw89 AP LED） ---
-# 同 R10：新版 130 补丁要求 wifi 节点带 leds 子节点，官方 DTS 缺失 → 灯不亮。
-WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
-[ -f "$WLAN_PATCH" ] || { echo "ERROR: patch-wifi-led-gpios.py missing: $WLAN_PATCH" >&2; exit 1; }
-python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
-  || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
+# --- 2c) 2.4G / 5G WiFi 面板灯：上游 3208b1c+ 已把 LED 节点移到板级 cu.dts ---
+# 上游 ea14dde6 在 rtl9617c-pt1570-h10-cu.dts 的 &wifi5g/&wifi2g 下注册
+# LED_WLAN_5G/2G（GPIO8 active-low）。本仓库不再往共享 dtsi 插节点，
+# 否则 cu.dts include dtsi 后会出现同名 label 双重定义。这里只做硬断言 +
+# 注入运行时 trigger 兜底脚本（130 补丁用 led_classdev_register_ext 不读 trigger）。
+for led in LED_WLAN_5G LED_WLAN_2G; do
+  grep -q "label = \"$led\"" "$DTS" \
+    || { echo "ERROR: 官方 cu.dts 缺 WiFi LED $led（上游基线过旧？）" >&2; exit 1; }
+done
+! grep -q 'LED_WLAN_5G' "$DTSI" \
+  || { echo "ERROR: 共享 dtsi 仍含 LED_WLAN_*，会与 cu.dts 双重定义" >&2; exit 1; }
 mkdir -p "$SRC/files/etc/init.d"
 COMMON_WIFI_LED="$REPO_ROOT/scripts/files-common/etc/init.d/pt1570-wifi-leds"
 [ -f "$COMMON_WIFI_LED" ] || { echo "ERROR: shared pt1570-wifi-leds asset missing" >&2; exit 1; }
 cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
-echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
+echo "  verified upstream WiFi LED nodes in cu.dts + injected shared pt1570-wifi-leds init"
 
 # --- 2d) 物理按键：上游 7b7d607f 已修正键码，删除补丁改纯断言 ---
 # cu.dts 的 &pt1570_keys 已是 KEY_LIGHTS_TOGGLE(gpio3:7,100ms) + KEY_RFKILL(gpio3:3,100ms)。
