@@ -109,6 +109,16 @@ NI_QM="$SRC/target/linux/rtl9617c/files-6.18/drivers/net/ethernet/realtek/rtl961
 [ -f "$NI_QM" ] || { echo "ERROR: ni_qm.c not found at $NI_QM" >&2; exit 1; }
 grep -q 'realtek,wifi-wfo-radios' "$NI_QM" \
   || { echo "ERROR: 上游 ni_qm.c 未使用 DT gate（baseline 早于 342e346caa）" >&2; exit 1; }
+
+# 2d-amsdu) 逐客户端 A-MSDU 门控 WFO 上行捷径（2026-12-13）。
+# WFO PE0 上行聚合捷径对不支持 A-MSDU 的客户端（max_amsdu_subframes<=1（peer amsdu=00000000），
+# 如 Intel 网卡）在大流量下 no_ba/ooo 暴涨、数据流卡死（WiFi 关联仍在）。
+# 按客户端能力门控上行捷径，WFO 模块/下行/其它客户端/2.4G 全部不变。
+python3 "$ASSETS/scripts/patch_wfo_amsdu_gate.py" "$SRC"
+grep -rql 'PT1570_H10_CU_AMSDU_UPLINK_GATE_V2' \
+  "$SRC/feeds/rtl9617c/rtl9617c-wfo" 2>/dev/null \
+  || { echo "ERROR: WFO A-MSDU 上行门控补丁未落地" >&2; exit 1; }
+echo "  verified WFO A-MSDU 上行门控已应用到 feed wfo.c"
 # 2e) 2.5G 口：外置 RTL8221B，HisGMII + serdes-option-mode=1，netdev 名 lan1。
 grep -q 'realtek,hisgmii' "$DT_ALL" && grep -q 'realtek,serdes-option-mode = <1>' "$DT_ALL" \
   || { echo "ERROR: 官方 DTS 缺 2.5G PHY HisGMII/serdes-option-mode" >&2; exit 1; }
@@ -143,18 +153,23 @@ PON_PATCH="$REPO_ROOT/scripts/patch-pon-omci-nvmem.py"
 python3 "$PON_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
   || { echo "ERROR: PON OMCI nvmem patch failed" >&2; exit 1; }
 
-# --- 2c) 恢复 2.4G / 5G WiFi 面板灯（DT 驱动的 rtw89 AP LED） ---
-# 同 R10：新版 130 补丁要求 wifi 节点带 leds 子节点，官方 DTS 缺失 → 灯不亮。
-WLAN_PATCH="$REPO_ROOT/scripts/patch-wifi-led-gpios.py"
-[ -f "$WLAN_PATCH" ] || { echo "ERROR: patch-wifi-led-gpios.py missing: $WLAN_PATCH" >&2; exit 1; }
-python3 "$WLAN_PATCH" "$SRC" "target/linux/rtl9617c/dts/rtl9617c-pt1570-h10.dtsi" \
-  || { echo "ERROR: WiFi LED GPIO patch failed" >&2; exit 1; }
+# --- 2c) 2.4G / 5G WiFi 面板灯：上游 3208b1c+ 已把 LED 节点移到板级 cu.dts ---
+# 上游 ea14dde6 在 rtl9617c-pt1570-h10-cu.dts 的 &wifi5g/&wifi2g 下注册
+# LED_WLAN_5G/2G（GPIO8 active-low）。本仓库不再往共享 dtsi 插节点，
+# 否则 cu.dts include dtsi 后会出现同名 label 双重定义。这里只做硬断言 +
+# 注入运行时 trigger 兜底脚本（130 补丁用 led_classdev_register_ext 不读 trigger）。
+for led in LED_WLAN_5G LED_WLAN_2G; do
+  grep -q "label = \"$led\"" "$DTS" \
+    || { echo "ERROR: 官方 cu.dts 缺 WiFi LED $led（上游基线过旧？）" >&2; exit 1; }
+done
+! grep -q 'LED_WLAN_5G' "$DTSI" \
+  || { echo "ERROR: 共享 dtsi 仍含 LED_WLAN_*，会与 cu.dts 双重定义" >&2; exit 1; }
 mkdir -p "$SRC/files/etc/init.d"
 COMMON_WIFI_LED="$REPO_ROOT/scripts/files-common/etc/init.d/pt1570-wifi-leds"
 [ -f "$COMMON_WIFI_LED" ] || { echo "ERROR: shared pt1570-wifi-leds asset missing" >&2; exit 1; }
 cp -f "$COMMON_WIFI_LED" "$SRC/files/etc/init.d/pt1570-wifi-leds"
 chmod 0755 "$SRC/files/etc/init.d/pt1570-wifi-leds"
-echo "  injected WiFi LED DTS nodes (GPIO8 active-low) + shared pt1570-wifi-leds init"
+echo "  verified upstream WiFi LED nodes in cu.dts + injected shared pt1570-wifi-leds init"
 
 # --- 2d) 物理按键：上游 7b7d607f 已修正键码，删除补丁改纯断言 ---
 # cu.dts 的 &pt1570_keys 已是 KEY_LIGHTS_TOGGLE(gpio3:7,100ms) + KEY_RFKILL(gpio3:3,100ms)。

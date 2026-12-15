@@ -80,6 +80,29 @@ else
 fi
 echo "STEP: feeds install -a"
 ./scripts/feeds install -a
+
+echo "STEP: drop ghost msd_lite dep from IPTV v2 (package does not exist in any feed)"
+# luci-app-rtl9617c-iptv-v2 >= 2.2.0-r3 (crysister 29eeb921, 2026-12-14)
+# declares +msd_lite as a hard DEPENDS, but no feed provides a package named
+# `msd_lite` (openwrt/packages only has `udpxy`). apk then aborts with
+# "msd_lite (no such package)". The real MSD hub is the built-in
+# `rtl9617c-iptv-msd` (kept in DEPENDS). Strip only the ghost token; keep
+# udpxy/rtp2httpd/rtl9617c-iptv-msd. Idempotent + hard-assert.
+IPTV_MK="feeds/rtl9617c/luci-app-rtl9617c-iptv-v2/Makefile"
+if [ -f "$IPTV_MK" ]; then
+  if grep -q ' +msd_lite' "$IPTV_MK"; then
+    sed -i 's/ +msd_lite//g' "$IPTV_MK"
+    echo "  stripped ghost msd_lite from IPTV v2 DEPENDS"
+  fi
+  ! grep -q 'msd_lite' "$IPTV_MK" \
+    || { echo "::error::msd_lite 幽灵依赖未清除，apk 选包会失败"; exit 1; }
+  grep -q 'rtl9617c-iptv-msd' "$IPTV_MK" \
+    || { echo "::error::IPTV v2 丢了内置 msd 依赖"; exit 1; }
+  echo "  OK   IPTV v2 依赖已净化（保留 rtl9617c-iptv-msd/rtp2httpd/udpxy）"
+else
+  echo "::warning::IPTV v2 Makefile not found; skip ghost-dep fixup"
+fi
+
 echo "STEP: fix feed file permissions"
 chmod -R go-w feeds/luci feeds/packages 2>/dev/null || true
 find feeds/luci -path '*/root/usr/share/rpcd/ucode/*' -type f -exec chmod 0755 {} + 2>/dev/null || true

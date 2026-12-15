@@ -135,6 +135,17 @@ check("realtek,wifi-wfo-radios" in ni_qm,
 check("realtek,wifi-wfo-radios = <2>;" in hw,
       "官方 DTS &ni 声明 realtek,wifi-wfo-radios = <2>")
 
+# 2026-12-13 V2: WFO 上行捷径逐客户端 A-MSDU 门控。
+# 关键能力是 max_amsdu_subframes（<=1 时 policy=0，peer amsdu=00000000），
+# 不是 max_amsdu_len；且 wfo_key()/wfo_vif_up() 也会重新激活捷径，必须一并门控。
+wfo_c = read(SRC / "feeds/rtl9617c/rtl9617c-wfo/kmod/wfo.c")
+check("PT1570_H10_CU_AMSDU_UPLINK_GATE_V2" in wfo_c,
+      "feed wfo.c 带 A-MSDU 上行门控 V2 标记")
+check("caps->max_amsdu_len && caps->max_amsdu_subframes > 1" in wfo_c,
+      "feed wfo.c 按 max_amsdu_subframes 门控上行捷径")
+check("RTL_AX_TX_PEER_AMSDU + macid * 4))" in wfo_c,
+      "feed wfo.c 在 wfo_key/wfo_vif_up 也检查 AMSDU policy")
+
 # 5) 2.5G 口：HisGMII + serdes-option-mode=1 + port@6 = lan1 / 2500base-x。
 check("realtek,hisgmii" in hw and "realtek,serdes-option-mode = <1>" in hw,
       "官方 DTS 2.5G PHY = HisGMII + serdes-option-mode 1")
@@ -186,14 +197,23 @@ for lbl, trig in (("LED_WLAN_5G", "phy1radio"), ("LED_WLAN_2G", "phy0radio")):
     if 'linux,default-trigger' in blk:
         check('linux,default-trigger = "%s"' % trig in blk,
               "%s default-trigger = %s（若声明）" % (lbl, trig))
-# dts 里端口是引用写法 &pcie0_port { ... };（label 定义写法只在 dtsi）。
-# 同时校验两颗灯分别落在 5G / 2.4G 节点区间内。
-_p0 = hw.find("&pcie0_port {")
-_p1 = hw.find("&pcie1_port {")
+# 上游 ea14dde6 后 LED 挂在 &wifi5g / &wifi2g label 节点（板级 cu.dts）；
+# 更早版本挂在 &pcie0_port / &pcie1_port（dtsi）。两种写法都接受：
+# 校验 5G 灯在 5G 节点区间、2.4G 灯在 2.4G 节点区间。
 _w5 = hw.find('label = "LED_WLAN_5G"')
 _w2 = hw.find('label = "LED_WLAN_2G"')
+_p0 = hw.find("&wifi5g {")
+_p1 = hw.find("&wifi2g {")
+if _p0 < 0 or _p1 < 0:   # 旧结构回退：LED 挂在 dtsi 的 pcie port 下
+    _p0 = hw.find("&pcie0_port {")
+    _p1 = hw.find("&pcie1_port {")
 check(_p0 >= 0 and _p1 > _p0 and _p0 < _w5 < _p1 < _w2,
-      "WiFi LED 位于两个 PCIe wifi 节点（5G in pcie0, 2.4G in pcie1）")
+      "WiFi LED 位于 5G/2.4G 两个 wifi 节点（&wifiX 或 &pcieX_port）")
+# 上游 ea14dde6 后 LED 节点在板级 cu.dts；共享 dtsi 不得再含（防双重 label）
+check('label = "LED_WLAN_5G"' in dts and 'label = "LED_WLAN_2G"' in dts,
+      "WiFi LED 节点来自板级 cu.dts（上游官方）")
+check('label = "LED_WLAN_5G"' not in h10dtsi and 'label = "LED_WLAN_2G"' not in h10dtsi,
+      "共享 dtsi 无重复 WiFi LED 节点")
 _common = ROOT / "scripts/files-common"
 _led_init = os.path.join(SRC, "files/etc/init.d/pt1570-wifi-leds")
 check((_common / "etc/init.d/pt1570-wifi-leds").is_file(),
